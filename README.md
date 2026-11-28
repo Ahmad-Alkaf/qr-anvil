@@ -1,10 +1,25 @@
 # QR Anvil
 
-Free QR code generator with scan analytics. A [KafLabs](https://kaflabs.com) product.
+QR codes with your logo, editable Tracked links, and scan analytics. The images are made in your browser. A [KafLabs](https://kaflabs.com) product.
 
-[Open QR Anvil](https://qr-anvil.com) · [View source](https://github.com/Ahmad-Alkaf/qr-anvil)
+**[Open QR Anvil](https://qr-anvil.com)** · [QR code scanner](https://qr-anvil.com/qr-code-scanner) · [Report an issue](https://github.com/Ahmad-Alkaf/qr-anvil/issues)
 
-![QR Anvil home page with its QR generator and public source link](docs/screenshots/home.jpg)
+![The QR Anvil generator with a center logo, the dot pattern, and the live preview](docs/screenshots/generator.png)
+
+If QR Anvil is useful to you, please star the repository. It helps other people find it.
+
+## Features
+
+- **8 QR types:** URL, Wi-Fi, vCard, Email, SMS, WhatsApp, PDF link, and plain text.
+- **No account for a URL code:** make a URL QR code and download the PNG without sign-up.
+- **Your logo in the center:** QR Anvil resizes the image, keeps the pattern around it clear, and sets the maximum scan recovery.
+- **Styles:** dot patterns, corner shapes, colors, and a transparent background.
+- **Direct codes:** the content is in the image. The browser makes it, and the server does not store it unless you sign in.
+- **Tracked codes** (free account): the code opens a short redirect link, so you can change the destination after you print it and see scan counts by country, city, device, operating system, browser, and time. Stored scan IPs are truncated.
+- **Downloads:** PNG, SVG, and PDF, all made in the browser. SVG and PDF need a free account. No watermark.
+- **Scanner:** read a QR code with the camera or from an image at [/qr-code-scanner](https://qr-anvil.com/qr-code-scanner).
+
+## Stack
 
 - Next.js 16, React 19, Tailwind CSS 4
 - Clerk (auth), Prisma 7 + PostgreSQL (data)
@@ -17,16 +32,34 @@ Free QR code generator with scan analytics. A [KafLabs](https://kaflabs.com) pro
 - Clerk manages accounts. Prisma and PostgreSQL store saved codes and scan history.
 - Shared validation keeps the QR content formats consistent across the generator and API.
 
-## Local development
+## Quick start
+
+You need Node.js 20.9 or later (the Docker image uses Node.js 24), a PostgreSQL database, and a [Clerk](https://clerk.com) application (a development instance is enough).
 
 ```bash
 npm install
-cp .env.example .env        # fill in the values
+cp .env.example .env        # fill in DATABASE_URL and the Clerk keys
 npx prisma migrate dev      # creates the schema in your local PostgreSQL
 npm run dev
 ```
 
 Open <http://localhost:3000>.
+
+### Run it with Docker
+
+The `Dockerfile` builds a standalone production image. `NEXT_PUBLIC_*` values go in at build time; the container applies the database migrations when it starts.
+
+```bash
+docker build -t qr-anvil \
+  --build-arg NEXT_PUBLIC_SITE_URL=http://localhost:3000 \
+  --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=<your Clerk publishable key> .
+docker run -p 3000:3000 \
+  -e DATABASE_URL=<your PostgreSQL connection string> \
+  -e CLERK_SECRET_KEY=<your Clerk secret key> \
+  qr-anvil
+```
+
+For a production setup (domain, webhook, health check), see [Deploy on Coolify](#deploy-on-coolify).
 
 Useful scripts:
 
