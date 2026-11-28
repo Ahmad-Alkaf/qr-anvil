@@ -1,6 +1,6 @@
 # QR Anvil
 
-QR codes with your logo, editable Tracked links, and scan analytics. The images are made in your browser. A [KafLabs](https://kaflabs.com) product.
+QR codes with your logo, editable Tracked codes, and scan analytics. The images are made in your browser. A [KafLabs](https://kaflabs.com) product.
 
 **[Open QR Anvil](https://qr-anvil.com)** · [QR code scanner](https://qr-anvil.com/qr-code-scanner) · [Report an issue](https://github.com/Ahmad-Alkaf/qr-anvil/issues)
 
@@ -34,7 +34,7 @@ If QR Anvil is useful to you, please star the repository. It helps other people 
 
 ## Quick start
 
-You need Node.js 20.9 or later (the Docker image uses Node.js 24), a PostgreSQL database, and a [Clerk](https://clerk.com) application (a development instance is enough).
+You need Node.js 20.19+, 22.12+, or 24+ (Prisma 7 needs one of them; the Docker image uses Node.js 24), a PostgreSQL database, and a [Clerk](https://clerk.com) application (a development instance is enough).
 
 ```bash
 npm install
@@ -58,6 +58,8 @@ docker run -p 3000:3000 \
   -e CLERK_SECRET_KEY=<your Clerk secret key> \
   qr-anvil
 ```
+
+Inside the container, `localhost` is the container itself. For a database on your machine, use the host `host.docker.internal` in `DATABASE_URL` (on Linux, also add `--add-host=host.docker.internal:host-gateway` to `docker run`).
 
 For a production setup (domain, webhook, health check), see [Deploy on Coolify](#deploy-on-coolify).
 
