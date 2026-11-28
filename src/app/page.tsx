@@ -229,7 +229,8 @@ export default async function HomePage() {
 			<section
 				aria-labelledby="hero-heading"
 				className="relative overflow-hidden bg-linear-to-br from-primary-50 via-white to-indigo-50 dark:from-gray-950 dark:via-gray-900 dark:to-gray-950">
-				<div className="relative mx-auto max-w-7xl px-4 pb-16 pt-20 sm:px-6 sm:pb-24 sm:pt-28 lg:px-8">
+				{/* Small top spacing on phones keeps the URL field above the fold. */}
+				<div className="relative mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-24 sm:pt-28 lg:px-8">
 					<div className="text-center">
 						<div className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary-50 px-4 py-1.5 text-sm font-medium text-primary dark:border-primary/30 dark:bg-primary/10">
 							<Zap className="h-3.5 w-3.5" />
@@ -255,7 +256,7 @@ export default async function HomePage() {
 					</div>
 
 					{/* Inline QR Generator */}
-					<div className="mx-auto mt-12 max-w-3xl rounded-2xl border border-gray-200 bg-white p-6 shadow-xl sm:p-8 dark:border-gray-800 dark:bg-gray-900">
+					<div className="mx-auto mt-6 max-w-3xl rounded-2xl border border-gray-200 bg-white p-6 shadow-xl sm:mt-12 sm:p-8 dark:border-gray-800 dark:bg-gray-900">
 						<QRGenerator />
 					</div>
 				</div>
