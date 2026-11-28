@@ -191,6 +191,13 @@ export function applySmoothLogoSize(
   dotColorRect.setAttribute("mask", `url(#${maskId})`);
 }
 
+/**
+ * The logo is always a data: URL (the upload is read with FileReader, and the
+ * API accepts only data: logos), so the SVG can use it as it is. Keep
+ * `saveAsBlob` false: with true, qr-code-styling reads the logo again with
+ * XMLHttpRequest, the CSP (`connect-src`) blocks that request, and the library
+ * promise never settles, so the preview and every download with a logo stop.
+ */
 export function getLogoOptions(logoImage: string | null | undefined) {
   if (!logoImage) return {};
 
@@ -200,7 +207,7 @@ export function getLogoOptions(logoImage: string | null | undefined) {
       hideBackgroundDots: false,
       imageSize: LOGO_SIZE_MAX,
       margin: 0,
-      saveAsBlob: true,
+      saveAsBlob: false,
     },
   };
 }

@@ -45,7 +45,8 @@ describe("getLogoOptions", () => {
         hideBackgroundDots: false,
         imageSize: 0.7,
         margin: 0,
-        saveAsBlob: true,
+        // true makes the library fetch the logo, and the CSP blocks it.
+        saveAsBlob: false,
       },
     });
   });
