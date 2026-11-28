@@ -1418,11 +1418,15 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
                   );
                 })}
               </div>
-              {/* The slot is always rendered, so the line that appears after a
-                  download moves no content, and screen readers announce it. */}
+              {/* The slot is always rendered (hidden while an error shows), so
+                  the line that appears after a download moves no content, and
+                  screen readers announce it. */}
               <p
                 aria-live="polite"
-                className="mt-3 flex min-h-5 items-center gap-2 text-sm text-gray-600 dark:text-gray-300"
+                className={cn(
+                  "mt-3 flex min-h-5 items-center gap-2 text-sm text-gray-600 dark:text-gray-300",
+                  error && "hidden",
+                )}
               >
                 {hasDownloaded && !error && (
                   <>
