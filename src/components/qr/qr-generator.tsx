@@ -30,6 +30,7 @@ import {
   Clock3,
   ExternalLink,
   ImagePlus,
+  Star,
   X,
 } from "lucide-react";
 import { useUser } from "@clerk/nextjs";
@@ -53,6 +54,7 @@ import {
   type QRCornerSquareType,
   type QRCornerDotType,
 } from "@/lib/qr";
+import { GITHUB_REPOSITORY_URL } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { getPreparedLogoSize } from "@/lib/qr-styling-options";
 import {
@@ -279,6 +281,8 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
   const [transparentBg, setTransparentBg] = useState(false);
   const [isDirect, setIsDirect] = useState(true);
   const [downloadingFormat, setDownloadingFormat] = useState<DownloadFormat | null>(null);
+  // The star link shows only after a download has started, never before.
+  const [hasDownloaded, setHasDownloaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCorrection, setErrorCorrection] = useState<ErrorCorrection>("M");
   const [dotType, setDotType] = useState<QRDotType>("square");
@@ -658,6 +662,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
         logoOverscan,
       });
       downloadBlob(blob, `qr-anvil-${type.toLowerCase()}.${format}`);
+      setHasDownloaded(true);
     } catch {
       setError("Failed to generate the QR code. Please try again.");
     } finally {
@@ -1333,6 +1338,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
                 Sign in to Download
               </NextLink>
             ) : (
+              <>
               <div className="grid grid-cols-3 gap-2.5">
                 {([
                   {
@@ -1412,6 +1418,35 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
                   );
                 })}
               </div>
+              {/* The slot is always rendered (hidden while an error shows), so
+                  the line that appears after a download moves no content, and
+                  screen readers announce it. */}
+              <p
+                aria-live="polite"
+                className={cn(
+                  "mt-3 flex min-h-5 items-center gap-2 text-sm text-gray-600 dark:text-gray-300",
+                  error && "hidden",
+                )}
+              >
+                {hasDownloaded && !error && (
+                  <>
+                    <Star className="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true" />
+                    <span>
+                      Like QR Anvil?{" "}
+                      <a
+                        href={GITHUB_REPOSITORY_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-gray-900 underline underline-offset-4 hover:text-primary-dark dark:text-white dark:hover:text-gray-200"
+                      >
+                        Star it on GitHub
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    </span>
+                  </>
+                )}
+              </p>
+              </>
             )}
             {error && (
               <p
