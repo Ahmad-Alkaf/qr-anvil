@@ -187,6 +187,8 @@ describe("withTimeout", () => {
 });
 
 describe("getRenderErrorMessage", () => {
+  const editor = { hasLogo: false, level: "M", editable: true };
+
   it("explains content that does not fit in one QR code", () => {
     // qr-code-styling reads `window` in its constructor; an empty object is
     // enough to reach the capacity check.
@@ -218,22 +220,35 @@ describe("getRenderErrorMessage", () => {
     }
 
     expect(String(thrown)).toContain("code length overflow");
-    expect(getRenderErrorMessage(thrown, true)).toBe(
-      "This content is too long for a QR code with a logo. Shorten it, or remove the logo.",
+    expect(getRenderErrorMessage(thrown, { ...editor, hasLogo: true, level: "H" })).toBe(
+      "This content is too long for a QR code with a logo. Shorten it, or remove the logo and choose a lower Scan Reliability.",
     );
-    expect(getRenderErrorMessage(thrown, false)).toBe(
+    // A removed logo leaves the level at H: a lower level is still the hint.
+    expect(getRenderErrorMessage(thrown, { ...editor, level: "H" })).toBe(
+      "This content is too long for one QR code at this Scan Reliability. Shorten it, or choose a lower Scan Reliability.",
+    );
+    expect(getRenderErrorMessage(thrown, { ...editor, level: "L" })).toBe(
       "This content is too long for one QR code. Shorten it.",
+    );
+    expect(getRenderErrorMessage(thrown, { hasLogo: true, level: "H", editable: false })).toBe(
+      "This saved content is too long for one QR code.",
     );
   });
 
   it("names the logo when a render with a logo times out", () => {
-    expect(getRenderErrorMessage(new QRRenderTimeoutError(), true)).toBe(
+    const timeout = new QRRenderTimeoutError();
+    expect(getRenderErrorMessage(timeout, { ...editor, hasLogo: true })).toBe(
       "The QR code could not be made with this logo. Choose another image.",
     );
-    expect(getRenderErrorMessage(new QRRenderTimeoutError(), false)).toBeNull();
+    expect(getRenderErrorMessage(timeout, { hasLogo: true, level: "H", editable: false })).toBe(
+      "The saved logo of this QR code could not be drawn.",
+    );
+    expect(getRenderErrorMessage(timeout, editor)).toBeNull();
   });
 
   it("returns null for other errors", () => {
-    expect(getRenderErrorMessage(new Error("Failed to render PNG"), true)).toBeNull();
+    expect(
+      getRenderErrorMessage(new Error("Failed to render PNG"), { ...editor, hasLogo: true }),
+    ).toBeNull();
   });
 });

@@ -668,7 +668,11 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       setHasDownloaded(true);
     } catch (downloadError) {
       setError(
-        getRenderErrorMessage(downloadError, !!logoMasterImage) ??
+        getRenderErrorMessage(downloadError, {
+          hasLogo: !!logoMasterImage,
+          level: errorCorrection,
+          editable: true,
+        }) ??
           "Failed to generate the QR code. Please try again.",
       );
     } finally {

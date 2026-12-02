@@ -240,20 +240,39 @@ export function withTimeout<T>(
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+interface RenderErrorContext {
+  hasLogo: boolean;
+  /** The error correction level ("Scan Reliability" in the generator). */
+  level: string;
+  /** False on pages that cannot change the content, the logo, or the level. */
+  editable: boolean;
+}
+
 /**
  * A message for a failed render, or null when the cause is not known.
  * qr-code-styling throws the string "code length overflow. (...)" from its
  * constructor when the content does not fit in one QR code at the chosen
- * error correction level (a logo always uses the highest level).
+ * error correction level. A logo locks the level at H, and the level stays
+ * at H after the logo is removed until the user changes it.
  */
-export function getRenderErrorMessage(error: unknown, hasLogo: boolean) {
+export function getRenderErrorMessage(
+  error: unknown,
+  { hasLogo, level, editable }: RenderErrorContext,
+) {
   if (String(error).includes("code length overflow")) {
-    return hasLogo
-      ? "This content is too long for a QR code with a logo. Shorten it, or remove the logo."
-      : "This content is too long for one QR code. Shorten it.";
+    if (!editable) return "This saved content is too long for one QR code.";
+    if (hasLogo) {
+      return "This content is too long for a QR code with a logo. Shorten it, or remove the logo and choose a lower Scan Reliability.";
+    }
+    if (level !== "L") {
+      return "This content is too long for one QR code at this Scan Reliability. Shorten it, or choose a lower Scan Reliability.";
+    }
+    return "This content is too long for one QR code. Shorten it.";
   }
   if (error instanceof QRRenderTimeoutError && hasLogo) {
-    return "The QR code could not be made with this logo. Choose another image.";
+    return editable
+      ? "The QR code could not be made with this logo. Choose another image."
+      : "The saved logo of this QR code could not be drawn.";
   }
   return null;
 }

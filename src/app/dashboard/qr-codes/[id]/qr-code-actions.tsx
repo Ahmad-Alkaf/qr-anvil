@@ -68,7 +68,11 @@ export function QRCodeActions(props: QRCodeActionsProps) {
       downloadBlob(blob, `qr-anvil-${props.type.toLowerCase()}.${format}`);
     } catch (renderError) {
       setDownloadError(
-        getRenderErrorMessage(renderError, !!props.logoImage) ??
+        getRenderErrorMessage(renderError, {
+          hasLogo: !!props.logoImage,
+          level: props.errorCorrection,
+          editable: false,
+        }) ??
           "Failed to render the QR code. Please try again.",
       );
     } finally {
@@ -126,6 +130,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
           logoSize={props.style.logoSize}
           logoMargin={props.style.logoMargin}
           logoOverscan={props.style.logoOverscan}
+          editable={false}
         />
         <div className="flex gap-2">
           {FORMATS.map(({ format, label }) => (
