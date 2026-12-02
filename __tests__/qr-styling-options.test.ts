@@ -1,10 +1,12 @@
 import QRCodeStyling from "qr-code-styling";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  QR_RENDER_TIMEOUT_MS,
   getLogoCropRect,
   getLogoLayout,
   getLogoOptions,
   getPreparedLogoSize,
+  withTimeout,
 } from "@/lib/qr-styling-options";
 
 describe("getLogoOptions", () => {
@@ -143,5 +145,41 @@ describe("getLogoOptions", () => {
 
     expect(widths[1]).toBeGreaterThan(widths[0]);
     expect(widths[2]).toBeGreaterThan(widths[1]);
+  });
+});
+
+describe("withTimeout", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("rejects a render that never settles after the timeout", async () => {
+    vi.useFakeTimers();
+    // The promise that qr-code-styling returns for a logo that does not decode.
+    const pending = new Promise<Blob>(() => {});
+    const result = withTimeout(pending);
+    const settled = vi.fn();
+    result.catch(settled);
+
+    await vi.advanceTimersByTimeAsync(QR_RENDER_TIMEOUT_MS - 1);
+    expect(settled).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).rejects.toThrow("The QR code took too long to render.");
+  });
+
+  it("returns the value of a render that settles in time and clears the timer", async () => {
+    vi.useFakeTimers();
+
+    await expect(withTimeout(Promise.resolve("svg"))).resolves.toBe("svg");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("passes on the error of a render that fails in time", async () => {
+    vi.useFakeTimers();
+    const failure = new Error("render failed");
+
+    await expect(withTimeout(Promise.reject(failure), 50)).rejects.toBe(failure);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

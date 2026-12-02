@@ -12,6 +12,7 @@ import {
 import {
   applySmoothLogoSize,
   getLogoOptions,
+  withTimeout,
 } from "@/lib/qr-styling-options";
 import { beginPreviewFade } from "@/lib/qr-preview-transition";
 
@@ -92,8 +93,7 @@ export function QRPreview({
     });
 
     qr.append(nextFrame);
-    void qr
-      .getRawData("svg")
+    void withTimeout(qr.getRawData("svg"))
       .then(() => {
         if (cancelled) return;
         const svg = nextFrame.querySelector("svg");

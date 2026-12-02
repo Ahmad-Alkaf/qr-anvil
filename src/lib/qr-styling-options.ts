@@ -211,3 +211,25 @@ export function getLogoOptions(logoImage: string | null | undefined) {
     },
   };
 }
+
+/** Longest wait for one qr-code-styling render before it counts as failed. */
+export const QR_RENDER_TIMEOUT_MS = 10_000;
+
+/**
+ * qr-code-styling sets no `onerror` on the logo image, so a logo that does not
+ * decode (for example a data: URL with bytes that are not an image) leaves
+ * `getRawData()` pending for ever. Wrap each render in this, so that the
+ * caller's error path runs and the preview or the download does not wait with
+ * no message.
+ */
+export function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = QR_RENDER_TIMEOUT_MS,
+  message = "The QR code took too long to render.",
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}

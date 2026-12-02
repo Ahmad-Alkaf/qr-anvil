@@ -1418,14 +1418,17 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
                   );
                 })}
               </div>
-              {/* The slot is always rendered (hidden while an error shows), so
-                  the line that appears after a download moves no content, and
-                  screen readers announce it. */}
+              {/* The slot is always rendered, so the line that appears after a
+                  download moves no content, and screen readers announce it.
+                  While an error shows, the slot is empty and has no height,
+                  but it stays displayed: a live region with display: none
+                  leaves the accessibility tree, and then its next text is
+                  not announced. */}
               <p
                 aria-live="polite"
                 className={cn(
                   "mt-3 flex min-h-5 items-center gap-2 text-sm text-gray-600 dark:text-gray-300",
-                  error && "hidden",
+                  error && "mt-0 min-h-0",
                 )}
               >
                 {hasDownloaded && !error && (
