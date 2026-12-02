@@ -83,4 +83,27 @@ describe("beginPreviewFade", () => {
     expect(container.children).toEqual([next]);
     expect(container.style.opacity).toBe("1");
   });
+
+  it("removes the previous frame when the next frame fails", () => {
+    const prior = new FakeElement();
+    const container = new FakeContainer();
+    container.appendChild(prior);
+    const cancelled: number[] = [];
+
+    const transition = beginPreviewFade(
+      container as unknown as HTMLElement,
+      false,
+      {
+        requestFrame: () => 1,
+        cancelFrame: (id) => cancelled.push(id),
+      },
+    );
+    expect(container.style.opacity).toBe("0");
+
+    transition.fail();
+
+    expect(container.children).toEqual([]);
+    expect(prior.parent).toBeNull();
+    expect(container.style.opacity).toBe("1");
+  });
 });

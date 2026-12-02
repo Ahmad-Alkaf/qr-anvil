@@ -12,6 +12,7 @@ import {
 import {
   applySmoothLogoSize,
   getLogoOptions,
+  getRenderErrorMessage,
   withTimeout,
 } from "@/lib/qr-styling-options";
 import { beginPreviewFade } from "@/lib/qr-preview-transition";
@@ -51,6 +52,14 @@ export function QRPreview({
 }: QRPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [QRStyling, setQRStyling] = useState<QRCodeStylingCtor | null>(null);
+  // The failure belongs to the inputs that caused it, so a new value, level,
+  // or logo hides the message at once, before its own render ends.
+  const [failure, setFailure] = useState<{
+    value: string;
+    level: string;
+    logoImage: string | null;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -78,22 +87,27 @@ export function QRPreview({
     nextFrame.style.width = `${size}px`;
     nextFrame.style.height = `${size}px`;
 
-    const qr = new QRStyling({
-      width: size,
-      height: size,
-      type: "svg",
-      data: value,
-      margin: 4,
-      dotsOptions: { color: fgColor, type: dotType },
-      cornersSquareOptions: { color: fgColor, type: cornerSquareType },
-      cornersDotOptions: { color: fgColor, type: cornerDotType },
-      backgroundOptions: { color: bgColor },
-      qrOptions: { errorCorrectionLevel: level },
-      ...getLogoOptions(logoImage),
-    });
-
-    qr.append(nextFrame);
-    void withTimeout(qr.getRawData("svg"))
+    // The constructor runs inside the promise chain: it throws when the
+    // content does not fit in one QR code, and that must reach the catch, not
+    // break the page.
+    void Promise.resolve()
+      .then(() => {
+        const qr = new QRStyling({
+          width: size,
+          height: size,
+          type: "svg",
+          data: value,
+          margin: 4,
+          dotsOptions: { color: fgColor, type: dotType },
+          cornersSquareOptions: { color: fgColor, type: cornerSquareType },
+          cornersDotOptions: { color: fgColor, type: cornerDotType },
+          backgroundOptions: { color: bgColor },
+          qrOptions: { errorCorrectionLevel: level },
+          ...getLogoOptions(logoImage),
+        });
+        qr.append(nextFrame);
+        return withTimeout(qr.getRawData("svg"));
+      })
       .then(() => {
         if (cancelled) return;
         const svg = nextFrame.querySelector("svg");
@@ -105,9 +119,19 @@ export function QRPreview({
           });
         }
         transition.commit(nextFrame);
+        setFailure(null);
       })
-      .catch(() => {
-        if (!cancelled) transition.cancel(true);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        transition.fail();
+        setFailure({
+          value,
+          level,
+          logoImage,
+          message:
+            getRenderErrorMessage(error, !!logoImage) ??
+            "The QR code could not be shown.",
+        });
       });
 
     return () => {
@@ -129,9 +153,17 @@ export function QRPreview({
     );
   }
 
+  const failureMessage =
+    failure &&
+    failure.value === value &&
+    failure.level === level &&
+    failure.logoImage === logoImage
+      ? failure.message
+      : null;
+
   return (
     <div
-      className="inline-flex rounded-2xl p-4 shadow-lg"
+      className="relative inline-flex rounded-2xl p-4 shadow-lg"
       style={{ backgroundColor: bgColor === "transparent" ? "transparent" : bgColor }}
     >
       <div
@@ -139,6 +171,14 @@ export function QRPreview({
         className="relative opacity-100 transition-opacity duration-150 ease-out motion-reduce:transition-none"
         style={{ width: size, height: size }}
       />
+      {failureMessage && (
+        <p
+          role="alert"
+          className="absolute inset-4 flex items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 text-center text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400"
+        >
+          {failureMessage}
+        </p>
+      )}
     </div>
   );
 }

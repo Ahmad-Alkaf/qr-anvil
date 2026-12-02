@@ -1,11 +1,13 @@
 import QRCodeStyling from "qr-code-styling";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  QRRenderTimeoutError,
   QR_RENDER_TIMEOUT_MS,
   getLogoCropRect,
   getLogoLayout,
   getLogoOptions,
   getPreparedLogoSize,
+  getRenderErrorMessage,
   withTimeout,
 } from "@/lib/qr-styling-options";
 
@@ -165,7 +167,7 @@ describe("withTimeout", () => {
     expect(settled).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1);
-    await expect(result).rejects.toThrow("The QR code took too long to render.");
+    await expect(result).rejects.toBeInstanceOf(QRRenderTimeoutError);
   });
 
   it("returns the value of a render that settles in time and clears the timer", async () => {
@@ -181,5 +183,57 @@ describe("withTimeout", () => {
 
     await expect(withTimeout(Promise.reject(failure), 50)).rejects.toBe(failure);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("getRenderErrorMessage", () => {
+  it("explains content that does not fit in one QR code", () => {
+    // qr-code-styling reads `window` in its constructor; an empty object is
+    // enough to reach the capacity check.
+    const hadWindow = "window" in globalThis;
+    const originalWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {},
+    });
+
+    let thrown: unknown;
+    try {
+      // Too much content for level H (the level of every code with a logo).
+      new QRCodeStyling({
+        data: "a".repeat(2000),
+        qrOptions: { errorCorrectionLevel: "H" },
+      });
+    } catch (error) {
+      thrown = error;
+    } finally {
+      if (hadWindow) {
+        Object.defineProperty(globalThis, "window", {
+          configurable: true,
+          value: originalWindow,
+        });
+      } else {
+        Reflect.deleteProperty(globalThis, "window");
+      }
+    }
+
+    expect(String(thrown)).toContain("code length overflow");
+    expect(getRenderErrorMessage(thrown, true)).toBe(
+      "This content is too long for a QR code with a logo. Shorten it, or remove the logo.",
+    );
+    expect(getRenderErrorMessage(thrown, false)).toBe(
+      "This content is too long for one QR code. Shorten it.",
+    );
+  });
+
+  it("names the logo when a render with a logo times out", () => {
+    expect(getRenderErrorMessage(new QRRenderTimeoutError(), true)).toBe(
+      "The QR code could not be made with this logo. Choose another image.",
+    );
+    expect(getRenderErrorMessage(new QRRenderTimeoutError(), false)).toBeNull();
+  });
+
+  it("returns null for other errors", () => {
+    expect(getRenderErrorMessage(new Error("Failed to render PNG"), true)).toBeNull();
   });
 });

@@ -31,12 +31,21 @@ export function beginPreviewFade(
         container.style.opacity = "1";
       });
     },
-    cancel(restore = false) {
+    cancel() {
       if (frameId !== null) {
         scheduler.cancelFrame(frameId);
         frameId = null;
       }
-      if (restore) container.style.opacity = "1";
+    },
+    /**
+     * The next frame could not be made. Remove the previous frame too: it
+     * encodes the previous content, so it must not show as if it were the
+     * code of the current input.
+     */
+    fail() {
+      this.cancel();
+      container.replaceChildren();
+      container.style.opacity = "1";
     },
   };
 }

@@ -56,7 +56,10 @@ import {
 } from "@/lib/qr";
 import { GITHUB_REPOSITORY_URL } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { getPreparedLogoSize } from "@/lib/qr-styling-options";
+import {
+  getPreparedLogoSize,
+  getRenderErrorMessage,
+} from "@/lib/qr-styling-options";
 import {
   renderQRBlob,
   downloadBlob,
@@ -663,8 +666,11 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       });
       downloadBlob(blob, `qr-anvil-${type.toLowerCase()}.${format}`);
       setHasDownloaded(true);
-    } catch {
-      setError("Failed to generate the QR code. Please try again.");
+    } catch (downloadError) {
+      setError(
+        getRenderErrorMessage(downloadError, !!logoMasterImage) ??
+          "Failed to generate the QR code. Please try again.",
+      );
     } finally {
       setDownloadingFormat(null);
     }

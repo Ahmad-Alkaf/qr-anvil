@@ -215,21 +215,45 @@ export function getLogoOptions(logoImage: string | null | undefined) {
 /** Longest wait for one qr-code-styling render before it counts as failed. */
 export const QR_RENDER_TIMEOUT_MS = 10_000;
 
+export class QRRenderTimeoutError extends Error {
+  constructor() {
+    super("The QR code took too long to render.");
+    this.name = "QRRenderTimeoutError";
+  }
+}
+
 /**
  * qr-code-styling sets no `onerror` on the logo image, so a logo that does not
  * decode (for example a data: URL with bytes that are not an image) leaves
  * `getRawData()` pending for ever. Wrap each render in this, so that the
- * caller's error path runs and the preview or the download does not wait with
- * no message.
+ * caller's error path runs: the download shows its error, and the preview
+ * stops waiting and shows why.
  */
 export function withTimeout<T>(
   promise: Promise<T>,
   timeoutMs = QR_RENDER_TIMEOUT_MS,
-  message = "The QR code took too long to render.",
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    timer = setTimeout(() => reject(new QRRenderTimeoutError()), timeoutMs);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * A message for a failed render, or null when the cause is not known.
+ * qr-code-styling throws the string "code length overflow. (...)" from its
+ * constructor when the content does not fit in one QR code at the chosen
+ * error correction level (a logo always uses the highest level).
+ */
+export function getRenderErrorMessage(error: unknown, hasLogo: boolean) {
+  if (String(error).includes("code length overflow")) {
+    return hasLogo
+      ? "This content is too long for a QR code with a logo. Shorten it, or remove the logo."
+      : "This content is too long for one QR code. Shorten it.";
+  }
+  if (error instanceof QRRenderTimeoutError && hasLogo) {
+    return "The QR code could not be made with this logo. Choose another image.";
+  }
+  return null;
 }
