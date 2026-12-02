@@ -100,7 +100,9 @@ describe("beginPreviewFade", () => {
     );
     expect(container.style.opacity).toBe("0");
 
-    transition.fail();
+    // Also works when the method is passed on alone, for example to .catch().
+    const { fail } = transition;
+    fail();
 
     expect(container.children).toEqual([]);
     expect(prior.parent).toBeNull();

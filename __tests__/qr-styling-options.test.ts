@@ -186,38 +186,51 @@ describe("withTimeout", () => {
   });
 });
 
+/**
+ * The overflow error that the real qr-code-styling constructor throws for
+ * `data`, or null when the data fits (the empty `window` stub can make a later
+ * drawing step throw; that is not an overflow).
+ */
+function overflowError(data: string, level: "L" | "M" | "Q" | "H") {
+  // qr-code-styling reads `window` in its constructor; an empty object is
+  // enough to reach the capacity check.
+  const hadWindow = "window" in globalThis;
+  const originalWindow = globalThis.window;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {},
+  });
+  try {
+    new QRCodeStyling({ data, qrOptions: { errorCorrectionLevel: level } });
+    return null;
+  } catch (error) {
+    return String(error).includes("code length overflow") ? error : null;
+  } finally {
+    if (hadWindow) {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: originalWindow,
+      });
+    } else {
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  }
+}
+
 describe("getRenderErrorMessage", () => {
   const editor = { hasLogo: false, level: "M", editable: true };
 
-  it("explains content that does not fit in one QR code", () => {
-    // qr-code-styling reads `window` in its constructor; an empty object is
-    // enough to reach the capacity check.
-    const hadWindow = "window" in globalThis;
-    const originalWindow = globalThis.window;
-    Object.defineProperty(globalThis, "window", {
-      configurable: true,
-      value: {},
-    });
+  it("matches the capacity of the library at the lowest level", () => {
+    expect(overflowError("a".repeat(2953), "L")).toBeNull();
+    expect(String(overflowError("a".repeat(2954), "L"))).toContain(
+      "code length overflow",
+    );
+  });
 
-    let thrown: unknown;
-    try {
-      // Too much content for level H (the level of every code with a logo).
-      new QRCodeStyling({
-        data: "a".repeat(2000),
-        qrOptions: { errorCorrectionLevel: "H" },
-      });
-    } catch (error) {
-      thrown = error;
-    } finally {
-      if (hadWindow) {
-        Object.defineProperty(globalThis, "window", {
-          configurable: true,
-          value: originalWindow,
-        });
-      } else {
-        Reflect.deleteProperty(globalThis, "window");
-      }
-    }
+  it("explains content that does not fit in one QR code", () => {
+    // Too much content for level H (the level of every code with a logo),
+    // but it fits at level L.
+    const thrown = overflowError("a".repeat(2000), "H");
 
     expect(String(thrown)).toContain("code length overflow");
     expect(getRenderErrorMessage(thrown, { ...editor, hasLogo: true, level: "H" })).toBe(
@@ -232,6 +245,17 @@ describe("getRenderErrorMessage", () => {
     );
     expect(getRenderErrorMessage(thrown, { hasLogo: true, level: "H", editable: false })).toBe(
       "This saved content is too long for one QR code.",
+    );
+  });
+
+  it("does not suggest a lower level when the content does not fit at any level", () => {
+    const thrown = overflowError("a".repeat(3000), "H");
+
+    expect(getRenderErrorMessage(thrown, { ...editor, hasLogo: true, level: "H" })).toBe(
+      "This content is too long for one QR code. Shorten it.",
+    );
+    expect(getRenderErrorMessage(thrown, { ...editor, level: "M" })).toBe(
+      "This content is too long for one QR code. Shorten it.",
     );
   });
 
@@ -250,5 +274,7 @@ describe("getRenderErrorMessage", () => {
     expect(
       getRenderErrorMessage(new Error("Failed to render PNG"), { ...editor, hasLogo: true }),
     ).toBeNull();
+    // A value that String() cannot convert must not throw in the catch.
+    expect(getRenderErrorMessage(Object.create(null), editor)).toBeNull();
   });
 });
