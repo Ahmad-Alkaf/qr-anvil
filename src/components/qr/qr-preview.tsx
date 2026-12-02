@@ -12,8 +12,11 @@ import {
 import {
   applySmoothLogoSize,
   getLogoOptions,
+  getRenderErrorMessage,
+  withTimeout,
 } from "@/lib/qr-styling-options";
 import { beginPreviewFade } from "@/lib/qr-preview-transition";
+import { cn } from "@/lib/utils";
 
 export type { QRDotType, QRCornerSquareType, QRCornerDotType };
 
@@ -30,6 +33,8 @@ interface QRPreviewProps {
   logoSize?: number;
   logoMargin?: number;
   logoOverscan?: number;
+  /** False on pages that cannot change the content, the logo, or the level. */
+  editable?: boolean;
 }
 
 type QRCodeStylingCtor = typeof import("qr-code-styling").default;
@@ -47,9 +52,14 @@ export function QRPreview({
   logoSize = DEFAULT_LOGO_SIZE,
   logoMargin = DEFAULT_LOGO_MARGIN,
   logoOverscan = DEFAULT_LOGO_OVERSCAN,
+  editable = true,
 }: QRPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [QRStyling, setQRStyling] = useState<QRCodeStylingCtor | null>(null);
+  // The message of the last failed render. It stays until the next render
+  // ends, so typing in content that is still too long does not make it blink
+  // or announce it again.
+  const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -77,23 +87,28 @@ export function QRPreview({
     nextFrame.style.width = `${size}px`;
     nextFrame.style.height = `${size}px`;
 
-    const qr = new QRStyling({
-      width: size,
-      height: size,
-      type: "svg",
-      data: value,
-      margin: 4,
-      dotsOptions: { color: fgColor, type: dotType },
-      cornersSquareOptions: { color: fgColor, type: cornerSquareType },
-      cornersDotOptions: { color: fgColor, type: cornerDotType },
-      backgroundOptions: { color: bgColor },
-      qrOptions: { errorCorrectionLevel: level },
-      ...getLogoOptions(logoImage),
-    });
-
-    qr.append(nextFrame);
-    void qr
-      .getRawData("svg")
+    // The constructor runs inside the promise chain: it throws when the
+    // content does not fit in one QR code, and that must reach the catch, not
+    // break the page.
+    void Promise.resolve()
+      .then(() => {
+        if (cancelled) return;
+        const qr = new QRStyling({
+          width: size,
+          height: size,
+          type: "svg",
+          data: value,
+          margin: 4,
+          dotsOptions: { color: fgColor, type: dotType },
+          cornersSquareOptions: { color: fgColor, type: cornerSquareType },
+          cornersDotOptions: { color: fgColor, type: cornerDotType },
+          backgroundOptions: { color: bgColor },
+          qrOptions: { errorCorrectionLevel: level },
+          ...getLogoOptions(logoImage),
+        });
+        qr.append(nextFrame);
+        return withTimeout(qr.getRawData("svg"));
+      })
       .then(() => {
         if (cancelled) return;
         const svg = nextFrame.querySelector("svg");
@@ -105,16 +120,29 @@ export function QRPreview({
           });
         }
         transition.commit(nextFrame);
+        setFailure(null);
       })
-      .catch(() => {
-        if (!cancelled) transition.cancel(true);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        transition.fail();
+        setFailure(
+          getRenderErrorMessage(error, {
+            hasLogo: !!logoImage,
+            level,
+            editable,
+          }) ?? "The QR code could not be shown.",
+        );
       });
 
     return () => {
       cancelled = true;
       transition.cancel();
     };
-  }, [QRStyling, value, size, fgColor, bgColor, level, dotType, cornerSquareType, cornerDotType, logoImage, logoSize, logoMargin, logoOverscan]);
+  }, [QRStyling, value, size, fgColor, bgColor, level, dotType, cornerSquareType, cornerDotType, logoImage, logoSize, logoMargin, logoOverscan, editable]);
+
+  // Empty content shows the placeholder: forget an old failure, so it does
+  // not show again with the next content before that render ends.
+  if (!value && failure !== null) setFailure(null);
 
   if (!value) {
     return (
@@ -131,7 +159,7 @@ export function QRPreview({
 
   return (
     <div
-      className="inline-flex rounded-2xl p-4 shadow-lg"
+      className="relative inline-flex rounded-2xl p-4 shadow-lg"
       style={{ backgroundColor: bgColor === "transparent" ? "transparent" : bgColor }}
     >
       <div
@@ -139,6 +167,18 @@ export function QRPreview({
         className="relative opacity-100 transition-opacity duration-150 ease-out motion-reduce:transition-none"
         style={{ width: size, height: size }}
       />
+      {/* Always rendered: a live region must be in the tree before its text
+          changes, or screen readers do not announce the text. */}
+      <p
+        aria-live="polite"
+        className={cn(
+          failure
+            ? "absolute inset-4 flex items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 text-center text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400"
+            : "sr-only",
+        )}
+      >
+        {failure}
+      </p>
     </div>
   );
 }

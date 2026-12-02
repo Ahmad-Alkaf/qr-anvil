@@ -10,7 +10,11 @@ import {
   type QRCornerSquareType,
   type QRCornerDotType,
 } from "./qr";
-import { applySmoothLogoSize, getLogoOptions } from "./qr-styling-options";
+import {
+  applySmoothLogoSize,
+  getLogoOptions,
+  withTimeout,
+} from "./qr-styling-options";
 
 export type DownloadFormat = "png" | "svg" | "pdf";
 export type ErrorCorrection = "L" | "M" | "Q" | "H";
@@ -54,7 +58,7 @@ export async function renderQRBlob(options: RenderOptions): Promise<Blob> {
 
   const container = document.createElement("div");
   qr.append(container);
-  const rawSvg = await qr.getRawData("svg");
+  const rawSvg = await withTimeout(qr.getRawData("svg"));
   if (!rawSvg) throw new Error("Failed to generate SVG");
 
   const svg = container.querySelector("svg");

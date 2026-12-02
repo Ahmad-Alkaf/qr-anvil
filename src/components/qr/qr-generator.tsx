@@ -56,7 +56,10 @@ import {
 } from "@/lib/qr";
 import { GITHUB_REPOSITORY_URL } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { getPreparedLogoSize } from "@/lib/qr-styling-options";
+import {
+  getPreparedLogoSize,
+  getRenderErrorMessage,
+} from "@/lib/qr-styling-options";
 import {
   renderQRBlob,
   downloadBlob,
@@ -284,6 +287,9 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
   // The star link shows only after a download has started, never before.
   const [hasDownloaded, setHasDownloaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The last download error. A change of the logo or the Scan Reliability
+  // can make the code fit, so it clears this error (and no other error).
+  const downloadErrorRef = useRef<string | null>(null);
   const [errorCorrection, setErrorCorrection] = useState<ErrorCorrection>("M");
   const [dotType, setDotType] = useState<QRDotType>("square");
   const [cornerSquareType, setCornerSquareType] = useState<QRCornerSquareType>("square");
@@ -663,8 +669,15 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       });
       downloadBlob(blob, `qr-anvil-${type.toLowerCase()}.${format}`);
       setHasDownloaded(true);
-    } catch {
-      setError("Failed to generate the QR code. Please try again.");
+    } catch (downloadError) {
+      const message =
+        getRenderErrorMessage(downloadError, {
+          hasLogo: !!logoMasterImage,
+          level: errorCorrection,
+          editable: true,
+        }) ?? "Failed to generate the QR code. Please try again.";
+      downloadErrorRef.current = message;
+      setError(message);
     } finally {
       setDownloadingFormat(null);
     }
@@ -673,6 +686,12 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
   const handleContentChange = useCallback((value: string) => {
     setContent(value);
     setError(null);
+  }, []);
+
+  const clearDownloadError = useCallback(() => {
+    setError((current) =>
+      current !== null && current === downloadErrorRef.current ? null : current,
+    );
   }, []);
 
   const resetTrackedSession = useCallback(() => {
@@ -705,6 +724,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       setLogoStoredImage(prepared.stored);
       setLogoName(file.name);
       setErrorCorrection("H");
+      clearDownloadError();
     } catch (logoUploadError) {
       setLogoError(
         logoUploadError instanceof Error
@@ -712,7 +732,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
           : "The image could not be prepared."
       );
     }
-  }, []);
+  }, [clearDownloadError]);
 
   const removeLogo = useCallback(() => {
     setLogoMasterImage(null);
@@ -720,7 +740,8 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
     setLogoStoredImage(null);
     setLogoName("");
     setLogoError(null);
-  }, []);
+    clearDownloadError();
+  }, [clearDownloadError]);
 
   const showSignInPrompt = !isDirect && !isSignedIn;
   const needsLoginForType = type !== "URL" && !isSignedIn;
@@ -1247,7 +1268,10 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
               <select
                 id="error-correction"
                 value={errorCorrection}
-                onChange={(e) => setErrorCorrection(e.target.value as ErrorCorrection)}
+                onChange={(e) => {
+                  setErrorCorrection(e.target.value as ErrorCorrection);
+                  clearDownloadError();
+                }}
                 disabled={!!logoMasterImage}
                 aria-describedby="error-correction-help"
                 className="w-full appearance-none rounded-xl border border-gray-300 bg-white py-2.5 pl-4 pr-11 text-sm shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100 disabled:font-medium disabled:text-gray-500 disabled:shadow-none disabled:opacity-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:disabled:border-gray-700 dark:disabled:bg-gray-800/70 dark:disabled:text-gray-400"
@@ -1418,14 +1442,17 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
                   );
                 })}
               </div>
-              {/* The slot is always rendered (hidden while an error shows), so
-                  the line that appears after a download moves no content, and
-                  screen readers announce it. */}
+              {/* The slot is always rendered, so the line that appears after a
+                  download moves no content, and screen readers announce it.
+                  While an error shows, the slot is empty and has no height,
+                  but it stays displayed: a live region with display: none
+                  leaves the accessibility tree, and then its next text is
+                  not announced. */}
               <p
                 aria-live="polite"
                 className={cn(
                   "mt-3 flex min-h-5 items-center gap-2 text-sm text-gray-600 dark:text-gray-300",
-                  error && "hidden",
+                  error && "mt-0 min-h-0",
                 )}
               >
                 {hasDownloaded && !error && (

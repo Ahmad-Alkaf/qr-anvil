@@ -21,6 +21,13 @@ export function beginPreviewFade(
     container.style.opacity = "0";
   }
 
+  const cancel = () => {
+    if (frameId !== null) {
+      scheduler.cancelFrame(frameId);
+      frameId = null;
+    }
+  };
+
   return {
     commit(nextFrame: HTMLElement) {
       container.replaceChildren(nextFrame);
@@ -31,12 +38,16 @@ export function beginPreviewFade(
         container.style.opacity = "1";
       });
     },
-    cancel(restore = false) {
-      if (frameId !== null) {
-        scheduler.cancelFrame(frameId);
-        frameId = null;
-      }
-      if (restore) container.style.opacity = "1";
+    cancel,
+    /**
+     * The next frame could not be made. Remove the previous frame too: it
+     * encodes the previous content, so it must not show as if it were the
+     * code of the current input.
+     */
+    fail() {
+      cancel();
+      container.replaceChildren();
+      container.style.opacity = "1";
     },
   };
 }
