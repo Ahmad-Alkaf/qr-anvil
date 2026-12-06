@@ -57,12 +57,13 @@ import {
 } from "@/lib/qr";
 import { GITHUB_REPOSITORY_URL } from "@/lib/constants";
 import {
+  getGeneratorPath,
   getGeneratorSignInHref,
   getSessionStorage,
-  saveTrackedDraft,
-  takeTrackedDraft,
-  type TrackedDraft,
-} from "@/lib/tracked-draft";
+  saveGeneratorDraft,
+  takeGeneratorDraft,
+  type GeneratorDraft,
+} from "@/lib/generator-draft";
 import { cn } from "@/lib/utils";
 import {
   getPreparedLogoSize,
@@ -322,8 +323,8 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
   const logoInputRef = useRef<HTMLInputElement>(null);
   const directSavedRef = useRef<{ key: string; qrData: string } | null>(null);
   const trackedReservationRef = useRef<TrackedReservation | null>(null);
-  // The Tracked draft that this page showed again after a sign-in.
-  const [restoredDraft, setRestoredDraft] = useState<TrackedDraft | null>(null);
+  // The draft that this page showed again after a sign-in.
+  const [restoredDraft, setRestoredDraft] = useState<GeneratorDraft | null>(null);
   const reservationRequestRef = useRef(0);
   const lastReservationCheckRef = useRef(0);
   const lastSavedDesignKeyRef = useRef<string | null>(null);
@@ -464,25 +465,28 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
     }
   }, []);
 
-  // Back from the sign-in: show the type, the content, and Tracked mode again.
-  // The draft is read after the first frame, so the server HTML and the first
-  // client render stay the same (no hydration mismatch). It is read in the
-  // frame callback, not in the effect body, so a second effect run (React
-  // Strict Mode in development) does not lose it.
+  // Back from the sign-in: show the type, the mode, and (for URL and PDF) the
+  // content again. The draft is read after the first frame, so the server
+  // HTML and the first client render stay the same (no hydration mismatch).
+  // It is read in the frame callback, not in the effect body, so a second
+  // effect run (React Strict Mode in development) does not lose it.
   useEffect(() => {
+    const path = getGeneratorPath(pathname);
     const frame = window.requestAnimationFrame(() => {
       const storage = getSessionStorage();
-      const draft = storage ? takeTrackedDraft(storage) : null;
+      const draft = storage ? takeGeneratorDraft(storage, path) : null;
       if (!draft) return;
       setType(draft.type);
       setContent(draft.content);
-      setIsDirect(false);
+      setIsDirect(draft.isDirect || !TRACKABLE_TYPES.has(draft.type));
       setRestoredDraft(draft);
       window.requestAnimationFrame(() => {
         document.getElementById("generator")?.scrollIntoView({ block: "start" });
       });
     });
     return () => window.cancelAnimationFrame(frame);
+    // Only on mount: the draft belongs to the page that loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -778,9 +782,20 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
   const showSignInPrompt = !isDirect && !isSignedIn;
   // After the sign-in, Clerk returns to this page; the draft keeps the input.
   const signInHref = getGeneratorSignInHref(pathname);
-  const rememberTrackedDraft = () => {
+  const rememberDraft = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    // A new tab or window does not share this tab's sessionStorage.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
     const storage = getSessionStorage();
-    if (storage) saveTrackedDraft(storage, { type, content });
+    if (storage) {
+      saveGeneratorDraft(storage, {
+        path: getGeneratorPath(pathname),
+        type,
+        isDirect,
+        content,
+      });
+    }
   };
   const needsLoginForType = type !== "URL" && !isSignedIn;
   const needsLoginForFormat = !isSignedIn;
@@ -852,7 +867,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
             key={restoredDraft ? `${type}:restored` : type}
             type={type}
             onChange={handleContentChange}
-            initialValue={restoredDraft?.content}
+            initialValue={restoredDraft?.content || undefined}
           />
 
           {/* QR Mode */}
@@ -908,7 +923,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
                 <span>
                   <NextLink
                     href={signInHref}
-                    onClick={rememberTrackedDraft}
+                    onClick={rememberDraft}
                     className="font-semibold underline hover:no-underline"
                   >
                     Sign in
@@ -1399,7 +1414,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
             {showSignInPrompt ? (
               <NextLink
                 href={signInHref}
-                onClick={rememberTrackedDraft}
+                onClick={rememberDraft}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-primary-dark"
               >
                 <LogIn className="h-4 w-4" />
@@ -1408,6 +1423,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
             ) : needsLoginForType ? (
               <NextLink
                 href={signInHref}
+                onClick={rememberDraft}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-primary-dark"
               >
                 <LogIn className="h-4 w-4" />
@@ -1455,7 +1471,8 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
                     return (
                       <NextLink
                         key={format}
-                        href="/sign-in"
+                        href={signInHref}
+                        onClick={rememberDraft}
                         title={`Sign in to download ${label}`}
                         className="group flex flex-col items-center gap-2 rounded-xl bg-gray-200 px-4 py-4 text-center transition-all hover:bg-gray-300 dark:bg-gray-800 dark:hover:bg-gray-700"
                       >
