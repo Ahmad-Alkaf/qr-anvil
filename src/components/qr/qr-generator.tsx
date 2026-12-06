@@ -311,7 +311,8 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
     "idle" | "saving" | "saved" | "error"
   >("idle");
   const logoInputRef = useRef<HTMLInputElement>(null);
-  const directSavedRef = useRef<{ key: string; qrData: string } | null>(null);
+  // The payload of the last Direct code that was counted (and saved).
+  const directSavedKeyRef = useRef<string | null>(null);
   const trackedReservationRef = useRef<TrackedReservation | null>(null);
   const reservationRequestRef = useRef(0);
   const lastReservationCheckRef = useRef(0);
@@ -625,32 +626,10 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
     setError(null);
 
     try {
-      const payload = getGeneratePayload(true);
-      const saveKey = JSON.stringify(payload);
-      let qrDataToEncode = trackedReservationRef.current?.qrData ?? "";
-
-      if (isDirect && directSavedRef.current?.key === saveKey) {
-        qrDataToEncode = directSavedRef.current.qrData;
-      } else if (isDirect) {
-        // Anonymous counter: records only the QR type, never the content.
-        fetch("/api/qr/track", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type }),
-        }).catch(() => {});
-
-        qrDataToEncode = buildQRData(type, content);
-        // Save Direct codes to the account when signed in. A save failure does
-        // not block the browser download.
-        if (isSignedIn) {
-          fetch("/api/qr/generate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: saveKey,
-          }).catch(() => {});
-        }
-        directSavedRef.current = { key: saveKey, qrData: qrDataToEncode };
-      }
+      const saveKey = JSON.stringify(getGeneratePayload(true));
+      const qrDataToEncode = isDirect
+        ? buildQRData(type, content)
+        : trackedReservationRef.current?.qrData ?? "";
       if (!qrDataToEncode) throw new Error("The QR code is not ready.");
 
       const blob = await renderQRBlob({
@@ -669,6 +648,28 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       });
       downloadBlob(blob, `qr-anvil-${type.toLowerCase()}.${format}`);
       setHasDownloaded(true);
+
+      // Count and save a Direct code only after it renders, so content that
+      // does not fit in one QR code is never counted or saved. Each design
+      // counts once: another format of the same code is not a new code.
+      if (isDirect && directSavedKeyRef.current !== saveKey) {
+        directSavedKeyRef.current = saveKey;
+        // Anonymous counter: records only the QR type, never the content.
+        fetch("/api/qr/track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type }),
+        }).catch(() => {});
+        // Save Direct codes to the account when signed in. A save failure
+        // does not affect the download.
+        if (isSignedIn) {
+          fetch("/api/qr/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: saveKey,
+          }).catch(() => {});
+        }
+      }
     } catch (downloadError) {
       const message =
         getRenderErrorMessage(downloadError, {
