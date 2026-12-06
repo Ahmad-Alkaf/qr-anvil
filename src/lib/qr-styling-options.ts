@@ -211,3 +211,87 @@ export function getLogoOptions(logoImage: string | null | undefined) {
     },
   };
 }
+
+/** Longest wait for one qr-code-styling render before it counts as failed. */
+export const QR_RENDER_TIMEOUT_MS = 10_000;
+
+export class QRRenderTimeoutError extends Error {
+  constructor() {
+    super("The QR code took too long to render.");
+    this.name = "QRRenderTimeoutError";
+  }
+}
+
+/**
+ * qr-code-styling sets no `onerror` on the logo image, so a logo that does not
+ * decode (for example a data: URL with bytes that are not an image) leaves
+ * `getRawData()` pending for ever. Wrap each render in this, so that the
+ * caller's error path runs: the download shows its error, and the preview
+ * stops waiting and shows why.
+ */
+export function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = QR_RENDER_TIMEOUT_MS,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new QRRenderTimeoutError()), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Data bits that one QR code holds at level L, the lowest level: version 40
+ * has 2,956 data codewords. qr-code-styling always reports an overflow at
+ * version 40, and there the bits that the data needs do not depend on the
+ * level. So the overflow message shows if a lower level can still help.
+ */
+const QR_MAX_DATA_BITS = 23_648;
+
+interface RenderErrorContext {
+  hasLogo: boolean;
+  /** The error correction level ("Scan Reliability" in the generator). */
+  level: string;
+  /** False on pages that cannot change the content, the logo, or the level. */
+  editable: boolean;
+}
+
+function describeError(error: unknown) {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  return "";
+}
+
+/**
+ * A message for a failed render, or null when the cause is not known.
+ * qr-code-styling throws the string "code length overflow. (<needed bits> >
+ * <available bits>)" from its constructor when the content does not fit in
+ * one QR code at the chosen error correction level. A logo locks the level at
+ * H, and the level stays at H after the logo is removed until the user changes
+ * it.
+ */
+export function getRenderErrorMessage(
+  error: unknown,
+  { hasLogo, level, editable }: RenderErrorContext,
+) {
+  const overflow = /code length overflow\. \((\d+)>\d+\)/.exec(
+    describeError(error),
+  );
+  if (overflow) {
+    if (!editable) return "This saved content is too long for one QR code.";
+    const fitsAtLowestLevel = Number(overflow[1]) <= QR_MAX_DATA_BITS;
+    if (fitsAtLowestLevel && hasLogo) {
+      return "This content is too long for a QR code with a logo. Shorten it, or remove the logo and choose a lower Scan Reliability.";
+    }
+    if (fitsAtLowestLevel && level !== "L") {
+      return "This content is too long for one QR code at this Scan Reliability. Shorten it, or choose a lower Scan Reliability.";
+    }
+    return "This content is too long for one QR code. Shorten it.";
+  }
+  if (error instanceof QRRenderTimeoutError && hasLogo) {
+    return editable
+      ? "The QR code could not be made with this logo. Choose another image."
+      : "The saved logo of this QR code could not be drawn.";
+  }
+  return null;
+}

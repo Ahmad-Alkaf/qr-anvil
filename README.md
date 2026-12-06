@@ -59,7 +59,7 @@ docker run -p 3000:3000 \
   qr-anvil
 ```
 
-Inside the container, `localhost` is the container itself. For a database on your machine: on Linux, add `--network host` to `docker run` and keep `localhost` in `DATABASE_URL`; on macOS and Windows, use the host `host.docker.internal`.
+Inside the container, `localhost` is the container itself. For a database on your machine: with Docker Engine on Linux, replace `-p 3000:3000` with `--network host` (Docker ignores `-p` on the host network, and the app is then on port 3000 of your machine) and keep `localhost` in `DATABASE_URL`; with Docker Desktop (macOS, Windows, or Linux), use the host `host.docker.internal` in `DATABASE_URL`.
 
 For a production setup (domain, webhook, health check), see [Deploy on Coolify](#deploy-on-coolify).
 
