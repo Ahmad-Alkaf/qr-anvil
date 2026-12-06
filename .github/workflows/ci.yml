@@ -1,0 +1,51 @@
+# Type check, lint, tests, and a production build for each pull request, and for each new commit on master.
+#
+# The build needs no secrets: the Clerk publishable key below is a placeholder in the
+# Clerk key format (it encodes example.clerk.accounts.dev), and the build reads no database
+# (getSiteStats skips the query in the build phase). The other NEXT_PUBLIC_* values are the
+# defaults of the Dockerfile.
+#
+# This job does not build the Docker image: Coolify builds it from the Dockerfile (node:24-alpine)
+# with the real values, so a problem that occurs only on Alpine shows in the Coolify deploy.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# A new commit on a pull request stops its older run. Each commit on master has its own group,
+# so each one gets a result.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      CHECKPOINT_DISABLE: "1"
+      NEXT_PUBLIC_SITE_URL: https://qr-anvil.com
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /sign-in
+      NEXT_PUBLIC_CLERK_SIGN_UP_URL: /sign-up
+      NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL: /dashboard
+      NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL: /dashboard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The type check needs the generated Prisma client. The build generates it again.
+      - run: npx prisma generate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
