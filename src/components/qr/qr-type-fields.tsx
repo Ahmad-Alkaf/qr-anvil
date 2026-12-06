@@ -74,7 +74,10 @@ function getUrlWarning(val: string): "protocol" | "domain" | null {
 }
 
 function URLFields({ onChange, initialValue = "" }: SingleValueFieldProps) {
-  const [warning, setWarning] = useState<"protocol" | "domain" | null>(null);
+  // A restored value gets its warning at once, not only after a blur.
+  const [warning, setWarning] = useState<"protocol" | "domain" | null>(() =>
+    getUrlWarning(initialValue.trim()),
+  );
   const [inputValue, setInputValue] = useState(initialValue);
 
   const prefixWithHttps = () => {
@@ -467,7 +470,7 @@ function PDFFields({ onChange, initialValue }: SingleValueFieldProps) {
   );
 }
 
-function PlainTextField({ onChange }: FieldProps) {
+function PlainTextField({ onChange, initialValue }: SingleValueFieldProps) {
   return (
     <div>
       <label className={labelClass}>Text to Show</label>
@@ -475,6 +478,7 @@ function PlainTextField({ onChange }: FieldProps) {
         <Type className="absolute left-3 top-3 h-5 w-5 text-gray-400" />
         <textarea
           placeholder="Enter the text that people will see..."
+          defaultValue={initialValue}
           onChange={(e) => onChange(e.target.value)}
           rows={4}
           className={`${textareaClass} pl-11`}
@@ -487,7 +491,7 @@ function PlainTextField({ onChange }: FieldProps) {
 interface QRTypeFieldsProps {
   type: QRTypeValue;
   onChange: (content: string) => void;
-  /** Initial content for the URL and PDF fields (the other types ignore it). */
+  /** Initial content for the URL, PDF, and Plain Text fields (the other types ignore it). */
   initialValue?: string;
 }
 
@@ -508,7 +512,7 @@ export function QRTypeFields({ type, onChange, initialValue }: QRTypeFieldsProps
     case "PDF":
       return <PDFFields onChange={onChange} initialValue={initialValue} />;
     case "PLAIN_TEXT":
-      return <PlainTextField onChange={onChange} />;
+      return <PlainTextField onChange={onChange} initialValue={initialValue} />;
     default:
       return null;
   }

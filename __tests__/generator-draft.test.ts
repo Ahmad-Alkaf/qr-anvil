@@ -62,6 +62,12 @@ describe("generator draft", () => {
     });
   });
 
+  it("keeps Plain Text content", () => {
+    const storage = memoryStorage();
+    saveGeneratorDraft(storage, { path: "/", type: "PLAIN_TEXT", isDirect: true, content: "Table 4" }, NOW);
+    expect(takeGeneratorDraft(storage, "/", NOW)?.content).toBe("Table 4");
+  });
+
   it("keeps only the type and the mode for types with more than one field", () => {
     const storage = memoryStorage();
     saveGeneratorDraft(
@@ -97,15 +103,21 @@ describe("generator draft", () => {
     expect(storage.data.size).toBe(0);
   });
 
-  it("ignores a draft that is too old or from the future", () => {
+  it("ignores a draft that is too old or far in the future", () => {
     const old = memoryStorage();
     saveGeneratorDraft(old, { path: "/", type: "URL", isDirect: false, content: "https://a.example" }, NOW);
     expect(takeGeneratorDraft(old, "/", NOW + GENERATOR_DRAFT_MAX_AGE_MS + 1)).toBeNull();
     expect(old.data.size).toBe(0);
 
     const future = memoryStorage();
-    saveGeneratorDraft(future, { path: "/", type: "URL", isDirect: false, content: "https://a.example" }, NOW + 5_000);
+    saveGeneratorDraft(future, { path: "/", type: "URL", isDirect: false, content: "https://a.example" }, NOW + 61_000);
     expect(takeGeneratorDraft(future, "/", NOW)).toBeNull();
+  });
+
+  it("accepts a small clock correction during the sign-in", () => {
+    const storage = memoryStorage();
+    saveGeneratorDraft(storage, { path: "/", type: "URL", isDirect: false, content: "https://a.example" }, NOW + 2_000);
+    expect(takeGeneratorDraft(storage, "/", NOW)?.content).toBe("https://a.example");
   });
 
   it("ignores invalid stored values", () => {
@@ -146,7 +158,7 @@ describe("generator sign-in link", () => {
   });
 
   it("uses the home page for a missing or foreign path", () => {
-    for (const path of [null, "", "//example.com/x", "https://example.com/"]) {
+    for (const path of [null, "", "//example.com/x", "/\\example.com/x", "https://example.com/"]) {
       expect(getGeneratorPath(path)).toBe("/");
       expect(getGeneratorSignInHref(path)).toBe("/sign-in?redirect_url=%2F%23generator");
     }

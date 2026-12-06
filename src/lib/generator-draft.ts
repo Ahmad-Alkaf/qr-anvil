@@ -18,14 +18,18 @@ const MAX_DRAFT_CONTENT_LENGTH = 4000;
 
 /**
  * Types whose content is one text value, so their field can show it again.
- * The fields of the other types (Wi-Fi, vCard, Email, SMS, WhatsApp, Plain
- * Text) keep their own state, so for them only the type and the mode come
- * back.
+ * The fields of the other types (Wi-Fi, vCard, Email, SMS, WhatsApp) keep
+ * their own state in several inputs, so for them only the type and the mode
+ * come back.
  */
 const CONTENT_TYPES: ReadonlySet<QRTypeValue> = new Set<QRTypeValue>([
   "URL",
   "PDF",
+  "PLAIN_TEXT",
 ]);
+
+/** The device clock can move back a little (a time correction) during the sign-in. */
+const CLOCK_TOLERANCE_MS = 60_000;
 
 export interface GeneratorDraft {
   /** The page of the generator; the draft comes back only on this page. */
@@ -113,7 +117,7 @@ export function takeGeneratorDraft(
   }
   if (
     typeof draft.savedAt !== "number" ||
-    draft.savedAt > now ||
+    draft.savedAt > now + CLOCK_TOLERANCE_MS ||
     now - draft.savedAt > GENERATOR_DRAFT_MAX_AGE_MS
   ) {
     return null;
@@ -126,9 +130,12 @@ export function takeGeneratorDraft(
   };
 }
 
-/** Only a path on this site ("//host" would be another site), else "/". */
+/**
+ * Only a path on this site, else "/". "//host" and "/\\host" would be
+ * another site (browsers read a backslash as a slash).
+ */
 export function getGeneratorPath(pathname: string | null) {
-  return pathname && /^\/(?!\/)/.test(pathname) ? pathname : "/";
+  return pathname && /^\/(?![/\\])/.test(pathname) ? pathname : "/";
 }
 
 /**
