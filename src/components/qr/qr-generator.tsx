@@ -465,13 +465,14 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
     }
   }, []);
 
-  // Back from the sign-in: show the type, the mode, and (for URL and PDF) the
-  // content again. The draft is read after the first frame, so the server
+  // Back from the sign-in: show the type, the mode, and (for URL, PDF, and
+  // Plain Text) the content again. The draft is read after the first frame, so the server
   // HTML and the first client render stay the same (no hydration mismatch).
   // It is read in the frame callback, not in the effect body, so a second
   // effect run (React Strict Mode in development) does not lose it.
   useEffect(() => {
     const path = getGeneratorPath(pathname);
+    let scrollFrame = 0;
     const frame = window.requestAnimationFrame(() => {
       const storage = getSessionStorage();
       const draft = storage ? takeGeneratorDraft(storage, path) : null;
@@ -480,11 +481,14 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       setContent(draft.content);
       setIsDirect(draft.isDirect || !TRACKABLE_TYPES.has(draft.type));
       setRestoredDraft(draft);
-      window.requestAnimationFrame(() => {
+      scrollFrame = window.requestAnimationFrame(() => {
         document.getElementById("generator")?.scrollIntoView({ block: "start" });
       });
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(scrollFrame);
+    };
     // Only on mount: the draft belongs to the page that loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
