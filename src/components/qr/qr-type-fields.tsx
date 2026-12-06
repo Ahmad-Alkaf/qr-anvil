@@ -39,6 +39,11 @@ interface FieldProps {
   onChange: (content: string) => void;
 }
 
+interface SingleValueFieldProps extends FieldProps {
+  /** The content to show at mount, for example a draft kept over a sign-in. */
+  initialValue?: string;
+}
+
 const IconInput = forwardRef<
   HTMLInputElement,
   { icon: React.ComponentType<{ className?: string }> } & React.InputHTMLAttributes<HTMLInputElement>
@@ -68,9 +73,9 @@ function getUrlWarning(val: string): "protocol" | "domain" | null {
   return null;
 }
 
-function URLFields({ onChange }: FieldProps) {
+function URLFields({ onChange, initialValue = "" }: SingleValueFieldProps) {
   const [warning, setWarning] = useState<"protocol" | "domain" | null>(null);
-  const [inputValue, setInputValue] = useState("");
+  const [inputValue, setInputValue] = useState(initialValue);
 
   const prefixWithHttps = () => {
     const fixed = `https://${inputValue}`;
@@ -444,7 +449,7 @@ function WhatsAppFields({ onChange }: FieldProps) {
   );
 }
 
-function PDFFields({ onChange }: FieldProps) {
+function PDFFields({ onChange, initialValue }: SingleValueFieldProps) {
   return (
     <div>
       <label className={labelClass}>PDF Link</label>
@@ -452,6 +457,7 @@ function PDFFields({ onChange }: FieldProps) {
         icon={FileText}
         type="url"
         placeholder="https://example.com/document.pdf"
+        defaultValue={initialValue}
         onChange={(e) => onChange(e.target.value)}
       />
       <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
@@ -481,12 +487,14 @@ function PlainTextField({ onChange }: FieldProps) {
 interface QRTypeFieldsProps {
   type: QRTypeValue;
   onChange: (content: string) => void;
+  /** Initial content for the URL and PDF fields (the other types ignore it). */
+  initialValue?: string;
 }
 
-export function QRTypeFields({ type, onChange }: QRTypeFieldsProps) {
+export function QRTypeFields({ type, onChange, initialValue }: QRTypeFieldsProps) {
   switch (type) {
     case "URL":
-      return <URLFields onChange={onChange} />;
+      return <URLFields onChange={onChange} initialValue={initialValue} />;
     case "WIFI":
       return <WiFiFields onChange={onChange} />;
     case "VCARD":
@@ -498,7 +506,7 @@ export function QRTypeFields({ type, onChange }: QRTypeFieldsProps) {
     case "WHATSAPP":
       return <WhatsAppFields onChange={onChange} />;
     case "PDF":
-      return <PDFFields onChange={onChange} />;
+      return <PDFFields onChange={onChange} initialValue={initialValue} />;
     case "PLAIN_TEXT":
       return <PlainTextField onChange={onChange} />;
     default:

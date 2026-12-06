@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useUser } from "@clerk/nextjs";
 import NextLink from "next/link";
+import { usePathname } from "next/navigation";
 import { QRPreview } from "./qr-preview";
 import { QRTypeFields } from "./qr-type-fields";
 import {
@@ -55,6 +56,13 @@ import {
   type QRCornerDotType,
 } from "@/lib/qr";
 import { GITHUB_REPOSITORY_URL } from "@/lib/constants";
+import {
+  getGeneratorSignInHref,
+  getSessionStorage,
+  saveTrackedDraft,
+  takeTrackedDraft,
+  type TrackedDraft,
+} from "@/lib/tracked-draft";
 import { cn } from "@/lib/utils";
 import {
   getPreparedLogoSize,
@@ -277,6 +285,7 @@ async function prepareLogo(file: File): Promise<PreparedLogo> {
 
 export function QRGenerator({ defaultType = "URL", compact = false }: QRGeneratorProps) {
   const { isSignedIn } = useUser();
+  const pathname = usePathname();
   const [content, setContent] = useState("");
   const [type, setType] = useState<QRTypeValue>(defaultType);
   const [fgColor, setFgColor] = useState("#000000");
@@ -313,6 +322,8 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
   const logoInputRef = useRef<HTMLInputElement>(null);
   const directSavedRef = useRef<{ key: string; qrData: string } | null>(null);
   const trackedReservationRef = useRef<TrackedReservation | null>(null);
+  // The Tracked draft that this page showed again after a sign-in.
+  const [restoredDraft, setRestoredDraft] = useState<TrackedDraft | null>(null);
   const reservationRequestRef = useRef(0);
   const lastReservationCheckRef = useRef(0);
   const lastSavedDesignKeyRef = useRef<string | null>(null);
@@ -451,6 +462,27 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
     } catch {
       // The server lease is still authoritative when browser storage is invalid.
     }
+  }, []);
+
+  // Back from the sign-in: show the type, the content, and Tracked mode again.
+  // The draft is read after the first frame, so the server HTML and the first
+  // client render stay the same (no hydration mismatch). It is read in the
+  // frame callback, not in the effect body, so a second effect run (React
+  // Strict Mode in development) does not lose it.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const storage = getSessionStorage();
+      const draft = storage ? takeTrackedDraft(storage) : null;
+      if (!draft) return;
+      setType(draft.type);
+      setContent(draft.content);
+      setIsDirect(false);
+      setRestoredDraft(draft);
+      window.requestAnimationFrame(() => {
+        document.getElementById("generator")?.scrollIntoView({ block: "start" });
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   useEffect(() => {
@@ -744,6 +776,12 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
   }, [clearDownloadError]);
 
   const showSignInPrompt = !isDirect && !isSignedIn;
+  // After the sign-in, Clerk returns to this page; the draft keeps the input.
+  const signInHref = getGeneratorSignInHref(pathname);
+  const rememberTrackedDraft = () => {
+    const storage = getSessionStorage();
+    if (storage) saveTrackedDraft(storage, { type, content });
+  };
   const needsLoginForType = type !== "URL" && !isSignedIn;
   const needsLoginForFormat = !isSignedIn;
   const trackedActionPending =
@@ -766,7 +804,9 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       <div
         id="generator"
         className={cn(
-          "grid gap-8",
+          // scroll-mt: the sticky header must not cover the top of the form
+          // after a jump to #generator.
+          "grid scroll-mt-20 gap-8",
           compact ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"
         )}
       >
@@ -785,6 +825,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
                   onClick={() => {
                     if (value !== type) {
                       resetTrackedSession();
+                      setRestoredDraft(null);
                       setType(value);
                       setContent("");
                       setError(null);
@@ -806,7 +847,13 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
           </div>
 
           {/* Type-specific fields */}
-          <QRTypeFields key={type} type={type} onChange={handleContentChange} />
+          {/* A restored draft mounts the fields again with its content. */}
+          <QRTypeFields
+            key={restoredDraft ? `${type}:restored` : type}
+            type={type}
+            onChange={handleContentChange}
+            initialValue={restoredDraft?.content}
+          />
 
           {/* QR Mode */}
           {TRACKABLE_TYPES.has(type) && (
@@ -859,7 +906,11 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
               <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
                 <LogIn className="h-4 w-4 shrink-0" />
                 <span>
-                  <NextLink href="/sign-in" className="font-semibold underline hover:no-underline">
+                  <NextLink
+                    href={signInHref}
+                    onClick={rememberTrackedDraft}
+                    className="font-semibold underline hover:no-underline"
+                  >
                     Sign in
                   </NextLink>{" "}
                   to create Tracked QR codes with analytics.
@@ -1347,7 +1398,8 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
             </label>
             {showSignInPrompt ? (
               <NextLink
-                href="/sign-in"
+                href={signInHref}
+                onClick={rememberTrackedDraft}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-primary-dark"
               >
                 <LogIn className="h-4 w-4" />
@@ -1355,7 +1407,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
               </NextLink>
             ) : needsLoginForType ? (
               <NextLink
-                href="/sign-in"
+                href={signInHref}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-primary-dark"
               >
                 <LogIn className="h-4 w-4" />
