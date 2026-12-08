@@ -242,9 +242,9 @@ export default async function HomePage() {
 						<h1
 							id="hero-heading"
 							className="font-heading text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl md:text-6xl dark:text-white">
-							Free QR Code Generator
+							Free QR Code Generator{' '}
 							<br className="hidden sm:inline" />
-							<span className="mt-1 block text-xl text-primary sm:mt-0 sm:inline sm:text-5xl md:text-6xl">
+							<span className="mt-1 block text-xl text-primary sm:mt-0 sm:inline sm:text-[length:inherit] sm:leading-[inherit]">
 								Custom and Ready in Seconds
 							</span>
 						</h1>
