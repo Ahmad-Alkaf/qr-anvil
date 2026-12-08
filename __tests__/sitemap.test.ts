@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import sitemap from "@/app/sitemap";
-import { GUIDE_SLUGS } from "@/lib/guide-content";
+import { GUIDE_SLUGS, GUIDES_LAST_MODIFIED } from "@/lib/guide-content";
 import { QR_TYPE_SLUGS } from "@/lib/qr-type-content";
+import { CONTENT_LAST_MODIFIED } from "@/lib/seo";
 
 const STATIC_PATHS = [
   "/",
@@ -35,10 +36,12 @@ describe("sitemap", () => {
     for (const { url, lastModified } of sitemap()) {
       const path = new URL(url).pathname;
       const expectedDate = path === "/guides" || path.startsWith("/guides/")
-        ? "2026-09-12T00:00:00.000Z"
-        : "2026-09-14T00:00:00.000Z";
+        ? GUIDES_LAST_MODIFIED
+        : CONTENT_LAST_MODIFIED;
 
-      expect(new Date(lastModified as string | Date).toISOString()).toBe(expectedDate);
+      expect(new Date(lastModified as string | Date).toISOString()).toBe(
+        expectedDate.toISOString(),
+      );
     }
   });
 });

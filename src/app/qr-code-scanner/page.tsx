@@ -12,7 +12,7 @@ import {
 	webPageJsonLd
 } from '@/lib/seo';
 
-const title = 'QR Code Scanner - Scan QR Codes Online Free';
+const title = 'Online QR Code Scanner: Scan from Camera or Image';
 const description =
 	'Scan a QR code online with your camera or upload an image. This free QR scanner works in your browser and does not upload your scan.';
 
@@ -102,7 +102,7 @@ export default function QRCodeScannerPage() {
 						<h1
 							id="scanner-heading"
 							className="font-heading text-4xl font-bold leading-tight text-white sm:text-5xl lg:text-6xl">
-							QR Code Scanner
+							Online QR Code Scanner
 						</h1>
 						<p className="mt-6 text-lg leading-8 text-gray-300">
 							Scan a QR code online with your camera, or read one from an image. The result stays on your device until you choose what to do with it.
@@ -145,7 +145,23 @@ export default function QRCodeScannerPage() {
 				</div>
 			</section>
 
-			<section aria-labelledby="device-help" className="bg-gray-900/50 py-16 sm:py-20">
+			<section aria-labelledby="scan-image" className="bg-gray-900/50 py-16 sm:py-20">
+				<div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+					<h2 id="scan-image" className="font-heading text-3xl font-bold text-white">
+						Scan a QR code from an image or screenshot
+					</h2>
+					<div className="mt-6 space-y-5 text-base leading-7 text-gray-400">
+						<p>
+							Select Upload image and choose a photo, a saved QR code file, or a screenshot. Your browser reads the QR code from the image, and the image is not uploaded to QR Anvil.
+						</p>
+						<p>
+							To scan a QR code that is on your own screen, take a screenshot first, and then upload it here. Use the original image, not a small or blurred copy.
+						</p>
+					</div>
+				</div>
+			</section>
+
+			<section aria-labelledby="device-help" className="py-16 sm:py-20">
 				<div className="mx-auto grid max-w-5xl gap-12 px-4 sm:px-6 lg:grid-cols-[0.72fr_1.28fr] lg:px-8">
 					<div>
 						<h2 id="device-help" className="font-heading text-3xl font-bold text-white">
@@ -178,7 +194,7 @@ export default function QRCodeScannerPage() {
 				</div>
 			</section>
 
-			<section aria-labelledby="scan-safety" className="py-16 sm:py-20">
+			<section aria-labelledby="scan-safety" className="bg-gray-900/50 py-16 sm:py-20">
 				<div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
 					<h2 id="scan-safety" className="font-heading text-3xl font-bold text-white">
 						Camera permission and scan safety
@@ -200,7 +216,7 @@ export default function QRCodeScannerPage() {
 				</div>
 			</section>
 
-			<section aria-labelledby="scanner-faq" className="bg-gray-900/50 py-16 sm:py-20">
+			<section aria-labelledby="scanner-faq" className="py-16 sm:py-20">
 				<div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
 					<h2 id="scanner-faq" className="font-heading text-3xl font-bold text-white">
 						QR scanner questions
