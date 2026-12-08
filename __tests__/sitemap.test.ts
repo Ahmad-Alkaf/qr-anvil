@@ -26,7 +26,7 @@ describe("sitemap", () => {
       ...GUIDE_SLUGS.map((slug) => `/guides/${slug}`),
     ];
 
-    expect(paths).toHaveLength(22);
+    expect(paths).toHaveLength(23);
     expect(new Set(paths).size).toBe(paths.length);
     expect(paths.sort()).toEqual(expectedPaths.sort());
   });
@@ -39,7 +39,7 @@ describe("sitemap", () => {
         continue;
       }
       const expectedDate = path === "/guides" || path.startsWith("/guides/")
-        ? "2026-09-12T00:00:00.000Z"
+        ? (path === "/guides" || path === "/guides/how-to-test-a-qr-code" ? "2026-12-09T00:00:00.000Z" : "2026-09-12T00:00:00.000Z")
         : "2026-09-14T00:00:00.000Z";
 
       expect(new Date(lastModified as string | Date).toISOString()).toBe(expectedDate);

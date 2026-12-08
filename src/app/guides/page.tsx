@@ -6,6 +6,7 @@ import {
   Laptop,
   QrCode,
   ScanLine,
+  ScanSearch,
   Smartphone,
   Wifi,
   type LucideIcon,
@@ -22,7 +23,7 @@ import {
 
 const TITLE = "QR Code Guides: Create, Scan, and Share";
 const DESCRIPTION =
-  "Use clear QR code guides for creating, scanning, Windows Wi-Fi connections, Android cameras, and Direct or Tracked code selection.";
+  "Use clear QR code guides for creating, testing, scanning, Windows Wi-Fi connections, Android cameras, and Direct or Tracked code selection.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -37,6 +38,7 @@ export const metadata: Metadata = {
 
 const GUIDE_ORDER = [
   "how-to-create-a-qr-code",
+  "how-to-test-a-qr-code",
   "how-to-scan-a-qr-code",
   "connect-to-wifi-with-qr-code-windows",
   "how-to-scan-a-qr-code-on-android",
@@ -46,6 +48,7 @@ const GUIDE_ORDER = [
 
 const GUIDE_ICONS: Record<(typeof GUIDE_ORDER)[number], LucideIcon> = {
   "how-to-create-a-qr-code": QrCode,
+  "how-to-test-a-qr-code": ScanSearch,
   "how-to-scan-a-qr-code": ScanLine,
   "connect-to-wifi-with-qr-code-windows": Wifi,
   "how-to-scan-a-qr-code-on-android": Smartphone,

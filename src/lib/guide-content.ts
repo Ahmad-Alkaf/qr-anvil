@@ -21,6 +21,13 @@ export type GuideSource = {
   href: string;
 };
 
+/** A tool that the guide page shows below its header. */
+export type GuideTool = {
+  kind: "scanner";
+  heading: string;
+  text: string;
+};
+
 export type GuideDefinition = {
   slug: string;
   title: string;
@@ -28,6 +35,9 @@ export type GuideDefinition = {
   description: string;
   category: "Create" | "Scan" | "Wi-Fi" | "Choose";
   readMinutes: number;
+  /** Date of this guide when it differs from GUIDES_LAST_MODIFIED. */
+  lastModified?: Date;
+  tool?: GuideTool;
   intro: string[];
   sections: GuideSection[];
   howToSteps?: string[];
@@ -280,8 +290,116 @@ export const GUIDE_PAGES: Record<string, GuideDefinition> = {
     },
     relatedSlugs: [
       "direct-vs-tracked-qr-codes",
+      "how-to-test-a-qr-code",
       "how-to-scan-a-qr-code",
-      "connect-to-wifi-with-qr-code-windows",
+    ],
+  },
+
+  "how-to-test-a-qr-code": {
+    slug: "how-to-test-a-qr-code",
+    title: "QR Code Tester: Check a QR Code Before You Print It",
+    h1: "How to Test a QR Code",
+    description:
+      "Test a QR code before you print or share it. Read the code with the free online tester, check the result, and correct the usual causes of a failed scan.",
+    category: "Create",
+    readMinutes: 4,
+    lastModified: new Date("2026-12-09"),
+    tool: {
+      kind: "scanner",
+      heading: "Test a QR code image",
+      text: "Upload the downloaded PNG or a screenshot of the code, or use your camera. The code is read in your browser, and the image is not uploaded. Compare the result with the content that you entered.",
+    },
+    intro: [
+      "A QR code can look correct and still fail. The content can have a typing error, the link can open the wrong page, or the printed code can be too small or have too little contrast.",
+      "Test the code file first with the tester on this page. Then test the code where people will use it: at its final size, on its final material, and with more than one phone.",
+    ],
+    sections: [
+      {
+        heading: "Test the code file",
+        steps: [
+          {
+            title: "Download the code",
+            text: "Download the PNG from the generator. Test the file that you will use, not only the preview on the screen.",
+          },
+          {
+            title: "Read it with the tester",
+            text: "Select Upload image in the tester above and choose the file or a screenshot. You can also select Use camera and point it at the code on another screen.",
+          },
+          {
+            title: "Compare the result",
+            text: "The tester shows the content of the code. Check each character of the link, phone number, network name, or text. A typing error in a Direct code stays in every printed copy.",
+          },
+          {
+            title: "Open the link",
+            text: "For a web link, select Open link and make sure that the correct page opens. Open it on a phone too.",
+          },
+        ],
+      },
+      {
+        heading: "Test the printed code",
+        paragraphs: [
+          "Test the code at the same size and on the same material that people will use. Test it in normal light and from the expected scan distance. A successful preview scan does not always prove that a small printed copy will work.",
+        ],
+        bullets: [
+          "Scan it with more than one phone, for example an iPhone and an Android phone.",
+          "Scan it from the place where people will stand.",
+          "Look for glare on glossy paper and on screens.",
+          "Keep the clear border around the code free of text and graphics.",
+        ],
+      },
+      {
+        heading: "If the test fails",
+        bullets: [
+          "Use a dark code on a light background. Low contrast or a busy design can stop a scan.",
+          "Shorten the content. Long content makes the pattern more detailed, and a detailed pattern needs a larger print.",
+          "With a center logo, make the logo smaller. QR Anvil already sets Scan Reliability to Maximum for a code with a logo.",
+          "Without a logo, select a higher Scan Reliability for a code that can get dirty, damaged, or partly covered. Use Maximum for small prints.",
+          "Test the original file. A cropped, compressed, or small copy can fail.",
+        ],
+        note: "Change the code and test it again until the content is correct on each phone that you try.",
+      },
+      {
+        heading: "Test a Tracked QR code",
+        paragraphs: [
+          "A Tracked QR code opens a short QR Anvil link first, and then your destination. Scan it and make sure that the final page opens. You can change the destination later in the dashboard, and the printed code stays the same.",
+          "A Tracked QR code needs an internet connection when someone scans it. A Direct QR code for Wi-Fi, a vCard, or text also works offline.",
+        ],
+      },
+    ],
+    howToSteps: [
+      "Download the QR code file.",
+      "Read the file with a QR code tester.",
+      "Compare the content with the content that you entered.",
+      "Open the link on a phone.",
+      "Scan the printed code at its final size with more than one phone.",
+    ],
+    faqs: [
+      {
+        q: "How do I check if a QR code works?",
+        a: "Read the code file with a QR code tester, compare the result with your content, and open the link. Then scan a printed copy at its final size with more than one phone.",
+      },
+      {
+        q: "Can I test a QR code online without a phone?",
+        a: "Yes. Upload an image or a screenshot of the code to the tester on this page. It reads the code in your browser and shows the content.",
+      },
+      {
+        q: "Why does my QR code scan on the screen but not on paper?",
+        a: "A small print, low contrast, glare, or a damaged surface can stop a scan. Print the code larger, use a dark code on a light background, and test the printed copy in its final place.",
+      },
+      {
+        q: "Does the tester upload my QR code?",
+        a: "No. The QR code is read in your browser. QR Anvil does not send your image or the content of the code to its server.",
+      },
+    ],
+    primaryLink: {
+      href: "/#generator",
+      label: "Create a QR code",
+      description: "Make a QR code with the free generator, then test the downloaded file here.",
+    },
+    relatedSlugs: [
+      "how-to-create-a-qr-code",
+      "how-to-scan-a-qr-code",
+      "direct-vs-tracked-qr-codes",
     ],
   },
 
@@ -715,3 +833,11 @@ export const GUIDE_PAGES: Record<string, GuideDefinition> = {
 export const GUIDE_SLUGS = Object.keys(GUIDE_PAGES);
 
 export const GUIDE_PAGE_LIST = GUIDE_SLUGS.map((slug) => GUIDE_PAGES[slug]);
+
+/** The guides index lists every guide, so it changes when a guide changes. */
+export const GUIDES_INDEX_LAST_MODIFIED = new Date(
+  Math.max(
+    GUIDES_LAST_MODIFIED.getTime(),
+    ...GUIDE_PAGE_LIST.map((guide) => guide.lastModified?.getTime() ?? 0),
+  ),
+);
