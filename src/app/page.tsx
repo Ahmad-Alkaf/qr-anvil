@@ -229,10 +229,10 @@ export default async function HomePage() {
 			<section
 				aria-labelledby="hero-heading"
 				className="relative overflow-hidden bg-linear-to-br from-primary-50 via-white to-indigo-50 dark:from-gray-950 dark:via-gray-900 dark:to-gray-950">
-				{/* Phones get a short hero (no badge, no second H1 line, no
-				    GitHub link), so the generator and its Direct and Tracked
-				    choice are in the first screen. The footer keeps the
-				    GitHub link. */}
+				{/* Below 640 px wide (portrait phones) the hero is short: no
+				    badge, a small second H1 line, and no GitHub link, so the
+				    generator and its Direct and Tracked choice are in the
+				    first screen. The footer keeps the GitHub link. */}
 				<div className="relative mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-28 lg:px-8">
 					<div className="text-center">
 						<div className="mb-6 hidden items-center gap-2 rounded-full border border-primary/20 bg-primary-50 px-4 py-1.5 text-sm font-medium text-primary sm:inline-flex dark:border-primary/30 dark:bg-primary/10">
@@ -244,7 +244,7 @@ export default async function HomePage() {
 							className="font-heading text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl md:text-6xl dark:text-white">
 							Free QR Code Generator
 							<br className="hidden sm:inline" />
-							<span className="hidden text-primary sm:inline">
+							<span className="mt-1 block text-xl text-primary sm:mt-0 sm:inline sm:text-5xl md:text-6xl">
 								Custom and Ready in Seconds
 							</span>
 						</h1>
