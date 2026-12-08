@@ -229,11 +229,13 @@ export default async function HomePage() {
 			<section
 				aria-labelledby="hero-heading"
 				className="relative overflow-hidden bg-linear-to-br from-primary-50 via-white to-indigo-50 dark:from-gray-950 dark:via-gray-900 dark:to-gray-950">
-				{/* Small top spacing on phones moves the URL field 72 px higher
-				    (728..774 px in a 390 x 844 viewport; 800..846 px with pt-20). */}
-				<div className="relative mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pb-24 sm:pt-28 lg:px-8">
+				{/* Phones get a short hero (no badge, no second H1 line, no
+				    GitHub link), so the generator and its Direct and Tracked
+				    choice are in the first screen. The footer keeps the
+				    GitHub link. */}
+				<div className="relative mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-28 lg:px-8">
 					<div className="text-center">
-						<div className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary-50 px-4 py-1.5 text-sm font-medium text-primary dark:border-primary/30 dark:bg-primary/10">
+						<div className="mb-6 hidden items-center gap-2 rounded-full border border-primary/20 bg-primary-50 px-4 py-1.5 text-sm font-medium text-primary sm:inline-flex dark:border-primary/30 dark:bg-primary/10">
 							<Zap className="h-3.5 w-3.5" />
 							Free to Use — No Credit Card Needed
 						</div>
@@ -241,23 +243,23 @@ export default async function HomePage() {
 							id="hero-heading"
 							className="font-heading text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl md:text-6xl dark:text-white">
 							Free QR Code Generator
-							<br />
-							<span className="text-primary">
+							<br className="hidden sm:inline" />
+							<span className="hidden text-primary sm:inline">
 								Custom and Ready in Seconds
 							</span>
 						</h1>
-						<p className="mx-auto mt-6 max-w-2xl text-lg text-gray-600 dark:text-gray-400">
+						<p className="mx-auto mt-3 max-w-2xl text-base text-gray-600 sm:mt-6 sm:text-lg dark:text-gray-400">
 							{SITE_DESCRIPTION}
 						</p>
 						<a
 							href={GITHUB_REPOSITORY_URL}
-							className="mt-4 inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-gray-700 underline underline-offset-4 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-4 dark:text-gray-300 dark:hover:text-white">
+							className="mt-4 hidden min-h-11 items-center rounded-sm text-sm font-medium text-gray-700 underline underline-offset-4 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-4 sm:inline-flex dark:text-gray-300 dark:hover:text-white">
 							View source on GitHub
 						</a>
 					</div>
 
 					{/* Inline QR Generator */}
-					<div className="mx-auto mt-6 max-w-3xl rounded-2xl border border-gray-200 bg-white p-6 shadow-xl sm:mt-12 sm:p-8 dark:border-gray-800 dark:bg-gray-900">
+					<div className="mx-auto mt-5 max-w-3xl rounded-2xl border border-gray-200 bg-white p-4 shadow-xl sm:mt-12 sm:p-8 dark:border-gray-800 dark:bg-gray-900">
 						<QRGenerator />
 					</div>
 				</div>
