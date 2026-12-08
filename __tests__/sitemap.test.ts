@@ -34,6 +34,10 @@ describe("sitemap", () => {
   it("keeps guide dates separate from the updated public copy", () => {
     for (const { url, lastModified } of sitemap()) {
       const path = new URL(url).pathname;
+      if (path === "/qr-code-scanner") {
+        expect(new Date(lastModified as string | Date).toISOString()).toBe("2026-12-09T00:00:00.000Z");
+        continue;
+      }
       const expectedDate = path === "/guides" || path.startsWith("/guides/")
         ? "2026-09-12T00:00:00.000Z"
         : "2026-09-14T00:00:00.000Z";

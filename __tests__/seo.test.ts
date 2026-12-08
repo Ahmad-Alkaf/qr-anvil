@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
-import { OG_IMAGE_ALT, pageSocialMetadata } from "@/lib/seo";
+import {
+  CONTENT_LAST_MODIFIED,
+  OG_IMAGE_ALT,
+  pageSocialMetadata,
+  webPageJsonLd,
+} from "@/lib/seo";
 
 describe("pageSocialMetadata", () => {
   const { openGraph, twitter } = pageSocialMetadata({
@@ -47,5 +52,19 @@ describe("pageSocialMetadata", () => {
       description: "Types.",
     });
     expect(og).toMatchObject({ type: "website" });
+  });
+});
+
+describe("webPageJsonLd", () => {
+  const page = { path: "/example", name: "Example", description: "An example page." };
+
+  it("uses the shared copy date by default", () => {
+    expect(webPageJsonLd(page).dateModified).toBe(CONTENT_LAST_MODIFIED.toISOString());
+  });
+
+  it("uses the date of the page when one is given", () => {
+    expect(
+      webPageJsonLd({ ...page, dateModified: new Date("2026-12-09") }).dateModified,
+    ).toBe("2026-12-09T00:00:00.000Z");
   });
 });
