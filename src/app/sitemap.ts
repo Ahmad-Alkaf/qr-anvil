@@ -1,5 +1,5 @@
 import { SITE_URL } from "@/lib/constants";
-import { GUIDE_SLUGS, GUIDES_LAST_MODIFIED } from "@/lib/guide-content";
+import { GUIDE_PAGES, GUIDE_SLUGS, GUIDES_LAST_MODIFIED } from "@/lib/guide-content";
 import { QR_TYPE_SLUGS } from "@/lib/qr-type-content";
 import { CONTENT_LAST_MODIFIED } from "@/lib/seo";
 import type { MetadataRoute } from "next";
@@ -71,7 +71,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const guidePages: MetadataRoute.Sitemap = GUIDE_SLUGS.map((slug) => ({
     url: `${SITE_URL}/guides/${slug}`,
-    lastModified: GUIDES_LAST_MODIFIED,
+    lastModified: GUIDE_PAGES[slug].lastModified ?? GUIDES_LAST_MODIFIED,
     changeFrequency: "monthly" as const,
     priority: 0.7,
   }));

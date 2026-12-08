@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Lightbulb,
 } from "lucide-react";
+import { QRScanner } from "@/components/qr/qr-scanner";
 import { JsonLd } from "@/components/seo/json-ld";
 import { KAFLABS_URL, SITE_NAME, SITE_URL } from "@/lib/constants";
 import {
@@ -40,7 +41,7 @@ export function GuidePage({ guide }: { guide: GuideDefinition }) {
       headline: guide.h1,
       description: guide.description,
       mainEntityOfPage: `${SITE_URL}${path}`,
-      dateModified: GUIDES_LAST_MODIFIED.toISOString(),
+      dateModified: (guide.lastModified ?? GUIDES_LAST_MODIFIED).toISOString(),
       author: { "@type": "Organization", name: "KafLabs", url: KAFLABS_URL },
       publisher: { "@type": "Organization", name: "KafLabs", url: KAFLABS_URL },
       inLanguage: "en",
@@ -104,6 +105,26 @@ export function GuidePage({ guide }: { guide: GuideDefinition }) {
               {guide.description}
             </p>
           </header>
+
+          {guide.tool?.kind === "scanner" && (
+            <section
+              aria-labelledby="guide-tool-heading"
+              className="mx-auto mt-10 max-w-3xl"
+            >
+              <h2
+                id="guide-tool-heading"
+                className="font-heading text-2xl font-bold text-gray-900 sm:text-3xl dark:text-white"
+              >
+                {guide.tool.heading}
+              </h2>
+              <p className="mt-3 leading-relaxed text-gray-600 dark:text-gray-400">
+                {guide.tool.text}
+              </p>
+              <div className="mt-6">
+                <QRScanner />
+              </div>
+            </section>
+          )}
 
           <div className="mx-auto mt-10 max-w-3xl">
             <div className="space-y-4 text-lg leading-relaxed text-gray-700 dark:text-gray-300">

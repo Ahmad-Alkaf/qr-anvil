@@ -18,6 +18,7 @@ const footerLinks = {
     { href: "/guides", label: "All guides" },
     { href: "/qr-code-scanner", label: "QR code scanner" },
     { href: "/guides/how-to-create-a-qr-code", label: "Create a QR code" },
+    { href: "/guides/how-to-test-a-qr-code", label: "Test a QR code" },
     { href: "/guides/how-to-scan-a-qr-code", label: "Scan a QR code" },
     {
       href: "/guides/connect-to-wifi-with-qr-code-windows",
