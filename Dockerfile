@@ -43,14 +43,31 @@ RUN npm run build
 
 # ---------- migrator ----------
 # A small, self-contained copy of the Prisma CLI so the runtime image can
-# apply migrations without the full node_modules of the app.
+# apply migrations without the full node_modules of the app. The stage gets
+# the app lock file and a package.json with only prisma and dotenv (at the
+# versions of the lock file) and the npm overrides of the app. npm install
+# then keeps the locked version of each package and drops the rest, so
+# production runs the same Prisma packages as CI and local builds.
 FROM node:24-alpine AS migrator
 RUN apk add --no-cache libc6-compat
 WORKDIR /migrate
 COPY prisma ./prisma
 COPY prisma.config.ts ./prisma.config.ts
-RUN npm init -y >/dev/null \
-    && npm install --no-audit --no-fund --omit=dev prisma@7.5.0 dotenv@16
+COPY package.json /tmp/app/package.json
+COPY package-lock.json ./package-lock.json
+RUN node -e ' \
+      const app = require("/tmp/app/package.json"); \
+      const lock = require("./package-lock.json").packages; \
+      const pin = (name) => lock["node_modules/" + name].version; \
+      require("fs").writeFileSync("package.json", JSON.stringify({ \
+        name: "qr-anvil-migrator", \
+        private: true, \
+        dependencies: { prisma: pin("prisma"), dotenv: pin("dotenv") }, \
+        overrides: app.overrides || {}, \
+      }, null, 2)); \
+    ' \
+    && npm install --no-audit --no-fund --omit=dev \
+    && rm -rf /tmp/app
 
 # ---------- runner ----------
 FROM node:24-alpine AS runner
