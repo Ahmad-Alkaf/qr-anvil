@@ -9,6 +9,7 @@ import {
 	howToJsonLd,
 	jsonLdGraph,
 	pageSocialMetadata,
+	SCANNER_LAST_MODIFIED,
 	webPageJsonLd
 } from '@/lib/seo';
 
@@ -69,7 +70,8 @@ export default function QRCodeScannerPage() {
 		webPageJsonLd({
 			path: '/qr-code-scanner',
 			name: `${SITE_NAME} QR Code Scanner`,
-			description
+			description,
+			dateModified: SCANNER_LAST_MODIFIED
 		}),
 		{
 			'@type': 'WebApplication',

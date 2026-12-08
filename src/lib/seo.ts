@@ -10,7 +10,11 @@ import type { QRTypeFaq } from "@/lib/qr-type-content";
  */
 
 /** Date the public copy last changed. Update it when the wording changes. */
-export const CONTENT_LAST_MODIFIED = new Date("2026-12-09");
+export const CONTENT_LAST_MODIFIED = new Date("2026-09-14");
+
+/** Date the /qr-code-scanner copy last changed. That page has its own date, so
+ * a change there does not mark every other page as changed. */
+export const SCANNER_LAST_MODIFIED = new Date("2026-12-09");
 
 export const SITE_TAGLINE = "Free QR Codes Made Simple";
 
@@ -182,6 +186,8 @@ export function webPageJsonLd(opts: {
   name: string;
   description: string;
   type?: "WebPage" | "AboutPage" | "CollectionPage" | "ContactPage";
+  /** Defaults to CONTENT_LAST_MODIFIED. */
+  dateModified?: Date;
 }) {
   return {
     "@type": opts.type ?? "WebPage",
@@ -192,7 +198,7 @@ export function webPageJsonLd(opts: {
     inLanguage: "en",
     isPartOf: { "@id": WEBSITE_ID },
     about: { "@id": APP_ID },
-    dateModified: CONTENT_LAST_MODIFIED.toISOString(),
+    dateModified: (opts.dateModified ?? CONTENT_LAST_MODIFIED).toISOString(),
   };
 }
 

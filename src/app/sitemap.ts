@@ -1,12 +1,13 @@
 import { SITE_URL } from "@/lib/constants";
 import { GUIDE_SLUGS, GUIDES_LAST_MODIFIED } from "@/lib/guide-content";
 import { QR_TYPE_SLUGS } from "@/lib/qr-type-content";
-import { CONTENT_LAST_MODIFIED } from "@/lib/seo";
+import { CONTENT_LAST_MODIFIED, SCANNER_LAST_MODIFIED } from "@/lib/seo";
 import type { MetadataRoute } from "next";
 
 // lastModified is a fixed date so crawlers can trust it. A value that changes
 // on every build tells search engines nothing. Bump CONTENT_LAST_MODIFIED in
-// src/lib/seo.ts when public copy changes.
+// src/lib/seo.ts when public copy changes; SCANNER_LAST_MODIFIED is the
+// date of /qr-code-scanner alone.
 //
 // Not listed on purpose: /pricing (redirects to /support), /sign-in, /sign-up,
 // /dashboard, /r/*.
@@ -32,7 +33,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${SITE_URL}/qr-code-scanner`,
-      lastModified: CONTENT_LAST_MODIFIED,
+      lastModified: SCANNER_LAST_MODIFIED,
       changeFrequency: "monthly",
       priority: 0.9,
     },
