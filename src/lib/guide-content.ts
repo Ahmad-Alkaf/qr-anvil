@@ -833,3 +833,11 @@ export const GUIDE_PAGES: Record<string, GuideDefinition> = {
 export const GUIDE_SLUGS = Object.keys(GUIDE_PAGES);
 
 export const GUIDE_PAGE_LIST = GUIDE_SLUGS.map((slug) => GUIDE_PAGES[slug]);
+
+/** The guides index lists every guide, so it changes when a guide changes. */
+export const GUIDES_INDEX_LAST_MODIFIED = new Date(
+  Math.max(
+    GUIDES_LAST_MODIFIED.getTime(),
+    ...GUIDE_PAGE_LIST.map((guide) => guide.lastModified?.getTime() ?? 0),
+  ),
+);

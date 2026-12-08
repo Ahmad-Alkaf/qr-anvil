@@ -35,7 +35,7 @@ describe("sitemap", () => {
     for (const { url, lastModified } of sitemap()) {
       const path = new URL(url).pathname;
       const expectedDate = path === "/guides" || path.startsWith("/guides/")
-        ? (path === "/guides/how-to-test-a-qr-code" ? "2026-12-09T00:00:00.000Z" : "2026-09-12T00:00:00.000Z")
+        ? (path === "/guides" || path === "/guides/how-to-test-a-qr-code" ? "2026-12-09T00:00:00.000Z" : "2026-09-12T00:00:00.000Z")
         : "2026-09-14T00:00:00.000Z";
 
       expect(new Date(lastModified as string | Date).toISOString()).toBe(expectedDate);
