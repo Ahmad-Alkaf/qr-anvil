@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 // Keep this date equal to the day the wording last changed.
-const LAST_UPDATED = 'September 7, 2026';
+const LAST_UPDATED = 'December 12, 2026';
 
 export default function PrivacyPage() {
 	return (
@@ -76,6 +76,22 @@ export default function PrivacyPage() {
 								downloaded. It contains no content and no
 								account identifier.
 							</li>
+							<li>
+								<strong>Visit statistics:</strong> to count
+								visits and to measure how fast pages load, we
+								use Cloudflare Web Analytics. Cloudflare adds a
+								small script to each page. For each page view,
+								Cloudflare records the page address (Cloudflare
+								states that it does not currently record the
+								query string), the referring page, the page-load
+								timings, and the country, browser, operating
+								system, and device type of the visitor.
+								Cloudflare states that Web Analytics uses no
+								cookies or local storage, does not fingerprint
+								visitors, and does not track visitors across
+								websites. It does not read the &quot;Do Not
+								Track&quot; signal.
+							</li>
 						</ul>
 					</section>
 
@@ -136,7 +152,8 @@ export default function PrivacyPage() {
 							<li>
 								<strong>Service providers:</strong> Clerk
 								(authentication), our hosting and database
-								providers, and, when enabled, Upstash (request
+								providers, Cloudflare (network, protection, and
+								visit statistics), and, when enabled, Upstash (request
 								rate limiting, which processes a truncated form
 								of your IP address)
 							</li>
