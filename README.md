@@ -131,4 +131,4 @@ Client IPs are read from `cf-connecting-ip`, then `x-forwarded-for`, then `x-rea
 Run `npm run typecheck`, `npm run lint`, and `npm test` before submitting a change.
 Vitest checks QR content building, request helpers, and short codes. Account and scan flows also need checks with local service settings.
 
-QR Anvil is open source under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). If you change it and run it as a network service, you must offer the changed source to its users. See the license for the conditions.
+Copyright (C) KafLabs (https://kaflabs.com). QR Anvil is open source under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). If you change it and run it as a network service, you must offer the changed source to its users. See the license for the conditions.
