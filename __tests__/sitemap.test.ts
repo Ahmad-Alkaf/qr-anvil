@@ -38,8 +38,13 @@ describe("sitemap", () => {
         expect(new Date(lastModified as string | Date).toISOString()).toBe("2026-12-09T00:00:00.000Z");
         continue;
       }
+      const guideDates: Record<string, string> = {
+        "/guides": "2026-12-11T00:00:00.000Z",
+        "/guides/how-to-scan-a-qr-code": "2026-12-11T00:00:00.000Z",
+        "/guides/how-to-test-a-qr-code": "2026-12-09T00:00:00.000Z",
+      };
       const expectedDate = path === "/guides" || path.startsWith("/guides/")
-        ? (path === "/guides" || path === "/guides/how-to-test-a-qr-code" ? "2026-12-09T00:00:00.000Z" : "2026-09-12T00:00:00.000Z")
+        ? (guideDates[path] ?? "2026-09-12T00:00:00.000Z")
         : "2026-09-14T00:00:00.000Z";
 
       expect(new Date(lastModified as string | Date).toISOString()).toBe(expectedDate);
