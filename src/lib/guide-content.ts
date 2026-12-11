@@ -9,6 +9,8 @@ export type GuideSection = {
   steps?: GuideStep[];
   bullets?: string[];
   note?: string;
+  /** An internal link at the end of the section. */
+  link?: { href: string; label: string };
 };
 
 export type GuideFaq = {
@@ -405,15 +407,16 @@ export const GUIDE_PAGES: Record<string, GuideDefinition> = {
 
   "how-to-scan-a-qr-code": {
     slug: "how-to-scan-a-qr-code",
-    title: "How to Scan a QR Code on Any Device",
+    title: "How to Scan a QR Code with Your Phone or Computer",
     h1: "How to Scan a QR Code",
     description:
-      "Scan a QR code with an iPhone, Android phone, or Windows computer. Learn the basic steps, safe scan checks, and fixes for common problems.",
+      "Scan a QR code with an iPhone, Android phone, or Windows computer, or read a code that is on your own screen. Learn the steps, safe scan checks, and fixes for common problems.",
     category: "Scan",
-    readMinutes: 5,
+    readMinutes: 6,
+    lastModified: new Date("2026-12-11"),
     intro: [
-      "Most current phones can scan a QR code with the built-in Camera app. Windows computers with a supported camera can use barcode mode in the Camera app.",
-      "The device normally shows a link or action before it opens the content. Read this result before you select it.",
+      "To scan a QR code, open the Camera app on your phone and point it at the code. When a link or action appears, check it, and then select it. Usually you do not need an extra app.",
+      "Most current phones can scan a QR code with the built-in Camera app. Windows computers with a supported camera can use barcode mode in the Camera app. If the QR code is on your own screen, read a screenshot of it with a scanner that accepts images.",
     ],
     sections: [
       {
@@ -456,6 +459,32 @@ export const GUIDE_PAGES: Record<string, GuideDefinition> = {
         ],
       },
       {
+        heading: "Scan a QR code on your own screen",
+        paragraphs: [
+          "A camera cannot scan a code that is on the screen of the same device. Show the code to a second device, or read a screenshot of the code.",
+        ],
+        steps: [
+          {
+            title: "Code on a computer screen",
+            text: "Point your phone camera at the screen. Make the code large on the screen, keep all four corners in the frame, and reduce glare on the display.",
+          },
+          {
+            title: "Code on your phone",
+            text: "Take a screenshot of the code. Open the QR Anvil scanner in the phone browser, select Upload image, and choose the screenshot.",
+          },
+          {
+            title: "Code on the same computer",
+            text: "Take a screenshot of the code, or save the image. Open the QR Anvil scanner, select Upload image, and choose the file.",
+          },
+          {
+            title: "Check the result",
+            text: "The scanner shows the content of the code. For a web link, check the domain name before you select Open link.",
+          },
+        ],
+        note: "The QR Anvil scanner reads the image in your browser. The image is not uploaded to QR Anvil.",
+        link: { href: "/qr-code-scanner", label: "Open the QR code scanner" },
+      },
+      {
         heading: "Fix a QR code that does not scan",
         bullets: [
           "Clean the camera lens and use more light.",
@@ -488,6 +517,10 @@ export const GUIDE_PAGES: Record<string, GuideDefinition> = {
       {
         q: "Why does my camera not detect the QR code?",
         a: "Poor focus, low light, glare, a damaged code, or missing scanner support can cause this problem. Keep the complete code in view, improve the light, and try another built-in scanner option.",
+      },
+      {
+        q: "How do I scan a QR code that is on my phone?",
+        a: "Take a screenshot of the code. Then open a scanner that reads images, for example the QR Anvil scanner, select Upload image, and choose the screenshot. You can also show the code to the camera of a second device.",
       },
       {
         q: "Is it safe to scan a QR code?",

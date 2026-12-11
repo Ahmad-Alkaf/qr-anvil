@@ -25,11 +25,13 @@ import {
 
 export function GuidePage({ guide }: { guide: GuideDefinition }) {
   const path = `/guides/${guide.slug}`;
+  const dateModified = guide.lastModified ?? GUIDES_LAST_MODIFIED;
   const jsonLdNodes: Record<string, unknown>[] = [
     webPageJsonLd({
       path,
       name: guide.title,
       description: guide.description,
+      dateModified,
     }),
     breadcrumbJsonLd([
       { name: "Home", path: "/" },
@@ -41,7 +43,7 @@ export function GuidePage({ guide }: { guide: GuideDefinition }) {
       headline: guide.h1,
       description: guide.description,
       mainEntityOfPage: `${SITE_URL}${path}`,
-      dateModified: (guide.lastModified ?? GUIDES_LAST_MODIFIED).toISOString(),
+      dateModified: dateModified.toISOString(),
       author: { "@type": "Organization", name: "KafLabs", url: KAFLABS_URL },
       publisher: { "@type": "Organization", name: "KafLabs", url: KAFLABS_URL },
       inLanguage: "en",
@@ -211,6 +213,16 @@ export function GuidePage({ guide }: { guide: GuideDefinition }) {
                       <Lightbulb className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                       <p>{section.note}</p>
                     </div>
+                  )}
+
+                  {section.link && (
+                    <Link
+                      href={section.link.href}
+                      className="mt-6 inline-flex items-center gap-2 font-semibold text-primary hover:underline"
+                    >
+                      {section.link.label}
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
                   )}
                 </section>
               ))}
