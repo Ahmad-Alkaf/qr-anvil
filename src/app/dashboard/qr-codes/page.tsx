@@ -4,10 +4,11 @@ import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { ExternalLink, BarChart3, Zap, Eye } from "lucide-react";
 import { DeleteQRButton } from "./delete-button";
+import { getSignInHref } from "@/lib/sign-in";
 
 export default async function QRCodesPage() {
   const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
+  if (!userId) redirect(getSignInHref("/dashboard/qr-codes"));
 
   const user = await prisma.user.findUnique({
     where: { clerkId: userId },
