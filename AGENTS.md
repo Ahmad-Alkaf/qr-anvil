@@ -30,7 +30,7 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 
 ### Auth & users
 
-- Clerk handles authentication. Middleware in `src/proxy.ts` protects `/dashboard(.*)` routes.
+- Clerk handles authentication. `src/proxy.ts` runs `clerkMiddleware()` and protects no route by itself: each `/dashboard` page checks `auth()` and sends a signed-out visitor to the sign-in with a return path (`getSignInHref` in `src/lib/sign-in.ts`).
 - Users are synced to the DB via Clerk webhooks (`/api/webhooks/clerk`) using Svix verification.
 - `src/lib/auth.ts` provides `getCurrentUser()` to look up the DB user from the Clerk session.
 - Users must be logged in to use non-URL QR types (Wi-Fi, vCard, Email, SMS, WhatsApp, PDF, Plain Text).
