@@ -39,8 +39,9 @@ describe("sitemap", () => {
         continue;
       }
       const guideDates: Record<string, string> = {
-        "/guides": "2026-12-11T00:00:00.000Z",
+        "/guides": "2026-12-12T00:00:00.000Z",
         "/guides/how-to-scan-a-qr-code": "2026-12-11T00:00:00.000Z",
+        "/guides/direct-vs-tracked-qr-codes": "2026-12-12T00:00:00.000Z",
         "/guides/how-to-test-a-qr-code": "2026-12-09T00:00:00.000Z",
       };
       const expectedDate = path === "/guides" || path.startsWith("/guides/")
