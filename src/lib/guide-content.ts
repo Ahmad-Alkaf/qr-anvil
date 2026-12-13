@@ -763,14 +763,15 @@ export const GUIDE_PAGES: Record<string, GuideDefinition> = {
 
   "direct-vs-tracked-qr-codes": {
     slug: "direct-vs-tracked-qr-codes",
-    title: "Direct vs Tracked QR Codes: Which Should You Use?",
+    title: "Static vs Dynamic QR Codes: Direct or Tracked?",
     h1: "Direct vs Tracked QR Codes",
     description:
-      "Compare Direct and Tracked QR codes in QR Anvil. Learn how redirects, editable destinations, scan analytics, privacy, and long-term use differ.",
+      "Static or dynamic QR code? Compare Direct (static) and Tracked (dynamic) QR codes: redirects, editable destinations, scan analytics, privacy, and long-term use.",
     category: "Choose",
     readMinutes: 6,
+    lastModified: new Date("2026-12-12"),
     intro: [
-      "A Direct QR code stores the final content in the square pattern. A Tracked QR code stores a short QR Anvil link that redirects to the final destination.",
+      "A Direct QR code is a static QR code: it stores the final content in the square pattern. A Tracked QR code is a dynamic QR code: it stores a short QR Anvil link that redirects to the final destination.",
       "This difference controls whether you can change the destination and collect scan data. It also controls whether the code depends on the QR Anvil redirect service.",
     ],
     sections: [
@@ -836,6 +837,10 @@ export const GUIDE_PAGES: Record<string, GuideDefinition> = {
       {
         q: "Is a Direct QR code the same as a static QR code?",
         a: "In QR Anvil, Direct means that the final content is stored in the code. This is commonly called a static QR code because the stored content cannot change.",
+      },
+      {
+        q: "Is a Tracked QR code the same as a dynamic QR code?",
+        a: "Yes. In QR Anvil, Tracked means that the code stores a short link that redirects to the destination. This is commonly called a dynamic QR code because you can change the destination in the dashboard after you print the code.",
       },
       {
         q: "Can I track scans of a Direct QR code?",
