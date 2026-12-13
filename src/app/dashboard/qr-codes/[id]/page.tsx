@@ -6,6 +6,7 @@ import { ArrowLeft, Globe, Smartphone, Monitor, Clock, Zap, BarChart3 } from "lu
 import { buildQRData, parseStyle } from "@/lib/qr";
 import { SITE_URL } from "@/lib/constants";
 import { QRCodeActions } from "./qr-code-actions";
+import { getQRCodeSignInHref } from "@/lib/sign-in";
 
 const RECENT_LIMIT = 50;
 
@@ -16,7 +17,7 @@ export default async function QRCodeDetailPage({
 }) {
   const { id } = await params;
   const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
+  if (!userId) redirect(getQRCodeSignInHref(id));
 
   const user = await prisma.user.findUnique({
     where: { clerkId: userId },

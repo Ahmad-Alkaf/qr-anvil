@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { QrCode, BarChart3, Eye } from "lucide-react";
 import Link from "next/link";
+import { getSignInHref } from "@/lib/sign-in";
 
 export default async function DashboardPage() {
   const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
+  if (!userId) redirect(getSignInHref("/dashboard"));
 
   const user = await prisma.user.findUnique({
     where: { clerkId: userId },

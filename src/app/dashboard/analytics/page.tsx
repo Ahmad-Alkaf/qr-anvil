@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Globe, Smartphone, Monitor } from "lucide-react";
+import { getSignInHref } from "@/lib/sign-in";
 
 export default async function AnalyticsPage() {
   const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
+  if (!userId) redirect(getSignInHref("/dashboard/analytics"));
 
   const user = await prisma.user.findUnique({
     where: { clerkId: userId },
