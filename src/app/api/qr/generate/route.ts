@@ -3,7 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import {
   qrGenerateSchema,
-  buildQRData,
+  getTrackableDestination,
   serializeStyle,
   TRACKABLE_TYPES,
 } from "@/lib/qr";
@@ -116,8 +116,7 @@ export async function POST(req: Request) {
         );
       }
 
-      const destinationUrl = buildQRData(type, content);
-      if (!/^https?:\/\//i.test(destinationUrl)) {
+      if (!getTrackableDestination(type, content)) {
         return NextResponse.json(
           { error: "Tracked QR codes need a full http(s) URL" },
           { status: 400 }

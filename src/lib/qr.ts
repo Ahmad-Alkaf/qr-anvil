@@ -297,3 +297,35 @@ export function buildQRData(type: QRTypeValue, content: string): string {
       return content;
   }
 }
+
+// Letters, digits, dots, hyphens, and underscores (the URL parser gives an
+// international domain in its ASCII form), or an IPv6 address in brackets.
+const TRACKABLE_HOSTNAME = /^(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])$/i;
+
+/**
+ * The http(s) address that a Tracked code of this type redirects to, or null
+ * when the content does not give one. The generator and the reservation API
+ * both use this check, so the browser never asks for a reservation that the
+ * server refuses (for example "https://my shop", which has a space in the host).
+ */
+export function getTrackableDestination(
+  type: QRTypeValue,
+  content: string
+): string | null {
+  if (!TRACKABLE_TYPES.has(type)) return null;
+
+  const destination = buildQRData(type, content);
+  if (!/^https?:\/\//i.test(destination)) return null;
+  let url: URL;
+  try {
+    url = new URL(destination);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  // URL parsers do not all agree on hosts: Chrome reads "https://my shop" as
+  // the host "my%20shop", but Node.js and Safari refuse it. The host rule
+  // gives the same answer on each platform.
+  if (!TRACKABLE_HOSTNAME.test(url.hostname)) return null;
+  return destination;
+}

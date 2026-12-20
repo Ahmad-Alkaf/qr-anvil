@@ -40,6 +40,7 @@ import { QRPreview } from "./qr-preview";
 import { QRTypeFields } from "./qr-type-fields";
 import {
   buildQRData,
+  getTrackableDestination,
   DEFAULT_LOGO_OVERSCAN,
   DEFAULT_LOGO_MARGIN,
   DEFAULT_LOGO_SIZE,
@@ -105,8 +106,10 @@ const TRACKED_INPUT_DELAY_MS = 500;
 // The longest time that a download waits for a save that cannot use keepalive.
 const SAVE_BEFORE_DOWNLOAD_MAX_WAIT_MS = 4000;
 
+// The same check as the reservation API, so no request is sent for an
+// address that the server refuses.
 function hasTrackableDestination(type: QRTypeValue, content: string): boolean {
-  return TRACKABLE_TYPES.has(type) && /^https?:\/\//i.test(buildQRData(type, content));
+  return getTrackableDestination(type, content) !== null;
 }
 
 function readTrackedReservation(value: unknown): TrackedReservation | null {
@@ -336,8 +339,9 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
   const effectiveBgColor = transparentBg ? "transparent" : bgColor;
   const hasLargeLogo = logoSize > DEFAULT_LOGO_SIZE;
   const directQRData = content ? buildQRData(type, content) : "";
-  const destinationKey = hasTrackableDestination(type, content)
-    ? `${type}:${buildQRData(type, content)}`
+  const trackableDestination = getTrackableDestination(type, content);
+  const destinationKey = trackableDestination
+    ? `${type}:${trackableDestination}`
     : null;
   const trackedDestinationChanged =
     !!activeQRCodeId &&

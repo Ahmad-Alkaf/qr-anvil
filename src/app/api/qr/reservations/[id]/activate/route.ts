@@ -6,6 +6,7 @@ import { qrGenerateSchema } from "@/lib/qr";
 import { checkReservationMutationRateLimit } from "@/lib/rate-limit";
 import {
   activateTrackedQRCode,
+  logReservationRefusal,
   ReservationError,
 } from "@/lib/tracked-reservation";
 
@@ -30,11 +31,13 @@ export async function POST(
     try {
       body = await req.json();
     } catch {
+      logReservationRefusal("activate", 400, "INVALID_JSON");
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
     const parsed = qrGenerateSchema.safeParse(body);
     if (!parsed.success) {
+      logReservationRefusal("activate", 400, "INVALID_INPUT");
       return NextResponse.json(
         { error: "Invalid input", details: z.treeifyError(parsed.error) },
         { status: 400 }
@@ -57,6 +60,7 @@ export async function POST(
           : error.code === "INVALID_DESTINATION"
             ? 400
             : 409;
+      if (status === 400) logReservationRefusal("activate", status, error.code);
       return NextResponse.json(
         { error: error.message, code: error.code },
         { status }
