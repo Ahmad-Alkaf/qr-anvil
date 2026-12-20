@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import {
-  buildQRData,
+  getTrackableDestination,
   serializeStyle,
   TRACKABLE_TYPES,
   type QRGenerateInput,
@@ -65,11 +65,8 @@ export function getTrackedDestination({
     );
   }
 
-  const destination = buildQRData(type, content);
-  try {
-    const url = new URL(destination);
-    if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error();
-  } catch {
+  const destination = getTrackableDestination(type, content);
+  if (!destination) {
     throw new ReservationError(
       "INVALID_DESTINATION",
       "Tracked QR codes need a full http(s) URL"
@@ -77,6 +74,25 @@ export function getTrackedDestination({
   }
 
   return destination;
+}
+
+/** Why a reservation request got status 400. */
+export type ReservationRefusal =
+  | "INVALID_JSON"
+  | "INVALID_INPUT"
+  | "NO_EMAIL"
+  | ReservationErrorCode;
+
+/**
+ * Log the reason code of a refused reservation request. The line has no
+ * content, address, or account data: only the action, the status, and the code.
+ */
+export function logReservationRefusal(
+  action: "create" | "renew" | "activate",
+  status: number,
+  code: ReservationRefusal
+): void {
+  console.warn(`Tracked QR reservation refused: action=${action} status=${status} code=${code}`);
 }
 
 export function reservationMatchesInput(

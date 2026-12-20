@@ -6,6 +6,7 @@ import { QR_TYPES } from "@/lib/qr";
 import { checkReservationMutationRateLimit } from "@/lib/rate-limit";
 import {
   renewTrackedQRCode,
+  logReservationRefusal,
   ReservationError,
 } from "@/lib/tracked-reservation";
 
@@ -35,11 +36,13 @@ export async function PATCH(
     try {
       body = await req.json();
     } catch {
+      logReservationRefusal("renew", 400, "INVALID_JSON");
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
     const parsed = reservationSchema.safeParse(body);
     if (!parsed.success) {
+      logReservationRefusal("renew", 400, "INVALID_INPUT");
       return NextResponse.json(
         { error: "Invalid input", details: z.treeifyError(parsed.error) },
         { status: 400 }
@@ -62,6 +65,7 @@ export async function PATCH(
           : error.code === "INVALID_DESTINATION"
             ? 400
             : 409;
+      if (status === 400) logReservationRefusal("renew", status, error.code);
       return NextResponse.json(
         { error: error.message, code: error.code },
         { status }
