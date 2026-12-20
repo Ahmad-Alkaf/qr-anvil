@@ -77,7 +77,11 @@ import {
   type DownloadFormat,
   type ErrorCorrection,
 } from "@/lib/qr-export";
-import { postInBackground, waitAtMost } from "@/lib/background-request";
+import {
+  downloadCancelsRequests,
+  postInBackground,
+  waitAtMost,
+} from "@/lib/background-request";
 
 interface QRGeneratorProps {
   defaultType?: QRTypeValue;
@@ -103,8 +107,9 @@ interface TrackedReservation {
 const TRACKED_RESERVATION_KEY = "qr-anvil:tracked-reservation";
 const TRACKED_RENEW_INTERVAL_MS = 5 * 60 * 1000;
 const TRACKED_INPUT_DELAY_MS = 500;
-// The longest time that a download waits for a save that cannot use keepalive.
-const SAVE_BEFORE_DOWNLOAD_MAX_WAIT_MS = 4000;
+// The longest time that a download waits for a count or save request that
+// cannot use keepalive.
+const REQUESTS_BEFORE_DOWNLOAD_MAX_WAIT_MS = 4000;
 
 // The same check as the reservation API, so no request is sent for an
 // address that the server refuses.
@@ -692,21 +697,30 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       // Count and save a Direct code only after it renders, so content that
       // does not fit in one QR code is never counted or saved. Each design
       // counts once: another format of the same code is not a new code.
-      // The requests start before the download, and they use keepalive:
-      // Safari and the other iOS browsers cancel open requests when a
-      // download starts.
+      // The requests start before the download, and they use keepalive
+      // when the body fits: Safari and the other iOS browsers cancel open
+      // requests when a download starts.
       if (isDirect && directSavedKeyRef.current !== saveKey) {
         directSavedKeyRef.current = saveKey;
+        const withoutKeepalive: Promise<void>[] = [];
         // Anonymous counter: records only the QR type, never the content.
-        postInBackground("/api/qr/track", JSON.stringify({ type }));
+        const count = postInBackground("/api/qr/track", JSON.stringify({ type }));
+        if (!count.keepalive) withoutKeepalive.push(count.done);
         // Save Direct codes to the account when signed in. A save failure
-        // does not stop the download. A save that is too large for
-        // keepalive (a large logo) gets a short time to finish first.
+        // does not stop the download.
         if (isSignedIn) {
           const save = postInBackground("/api/qr/generate", saveKey);
-          if (!save.keepalive) {
-            await waitAtMost(save.done, SAVE_BEFORE_DOWNLOAD_MAX_WAIT_MS);
-          }
+          if (!save.keepalive) withoutKeepalive.push(save.done);
+        }
+        // A body that does not fit in the keepalive limit (for example a
+        // design with a logo file of about 35 KB or more) goes as a normal
+        // request. In a browser that cancels it at the download, the download
+        // waits a short time for it.
+        if (withoutKeepalive.length > 0 && downloadCancelsRequests()) {
+          await waitAtMost(
+            Promise.all(withoutKeepalive),
+            REQUESTS_BEFORE_DOWNLOAD_MAX_WAIT_MS,
+          );
         }
       }
 

@@ -5,15 +5,19 @@
  * Safari and the other browsers on iOS cancel the open requests of a page
  * when a download starts. A `keepalive` request continues after that. The
  * Fetch standard limits the bodies of all open keepalive requests of a page to
- * 64 KiB together, so a larger body (for example a design with a large logo)
- * goes as a normal request, and the caller waits for it before the download.
+ * 64 KiB together, and the browser refuses a keepalive request above that
+ * limit. So this module counts the keepalive bytes that it has in flight, and
+ * a body that does not fit goes as a normal request.
  */
 
 /**
- * The largest body that is sent with keepalive. Two such bodies and some
- * small counter requests stay below the 64 KiB limit together.
+ * The keepalive bytes that this module keeps in flight at most. The rest of
+ * the 64 KiB page limit stays free for other scripts of the page (for example
+ * analytics beacons and the sign-in library).
  */
-export const KEEPALIVE_MAX_BODY_BYTES = 30 * 1024;
+export const KEEPALIVE_BUDGET_BYTES = 48 * 1024;
+
+let keepaliveBytesInFlight = 0;
 
 export interface BackgroundPost {
   /** True when the request uses keepalive, so a download cannot cancel it. */
@@ -22,14 +26,22 @@ export interface BackgroundPost {
   done: Promise<void>;
 }
 
-/** POST a JSON body. A failure is ignored: the caller does not need the answer. */
+/**
+ * POST a JSON body. A failure is ignored: the caller does not need the answer.
+ * A failed request is not sent again, because the server can already have it.
+ */
 export function postInBackground(
   url: string,
   body: string,
   fetcher: typeof fetch = fetch
 ): BackgroundPost {
-  const keepalive =
-    new TextEncoder().encode(body).byteLength <= KEEPALIVE_MAX_BODY_BYTES;
+  const size = new TextEncoder().encode(body).byteLength;
+  const keepalive = keepaliveBytesInFlight + size <= KEEPALIVE_BUDGET_BYTES;
+  if (keepalive) keepaliveBytesInFlight += size;
+  const release = () => {
+    if (keepalive) keepaliveBytesInFlight -= size;
+  };
+
   let done: Promise<void>;
   try {
     done = fetcher(url, {
@@ -37,14 +49,23 @@ export function postInBackground(
       headers: { "Content-Type": "application/json" },
       body,
       keepalive,
-    }).then(
-      () => undefined,
-      () => undefined
-    );
+    }).then(release, release);
   } catch {
+    release();
     done = Promise.resolve();
   }
   return { keepalive, done };
+}
+
+/**
+ * True in WebKit browsers (Safari, and each browser on iOS). They cancel the
+ * open requests of a page when a download starts, so a request without
+ * keepalive must end before the download. Other browsers complete it.
+ */
+export function downloadCancelsRequests(
+  nav: Pick<Navigator, "vendor"> | undefined = globalThis.navigator
+): boolean {
+  return nav?.vendor === "Apple Computer, Inc.";
 }
 
 /** Wait until the promise settles, but not longer than `ms` milliseconds. */
