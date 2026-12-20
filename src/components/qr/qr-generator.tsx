@@ -76,6 +76,7 @@ import {
   type DownloadFormat,
   type ErrorCorrection,
 } from "@/lib/qr-export";
+import { postInBackground, waitAtMost } from "@/lib/background-request";
 
 interface QRGeneratorProps {
   defaultType?: QRTypeValue;
@@ -101,6 +102,8 @@ interface TrackedReservation {
 const TRACKED_RESERVATION_KEY = "qr-anvil:tracked-reservation";
 const TRACKED_RENEW_INTERVAL_MS = 5 * 60 * 1000;
 const TRACKED_INPUT_DELAY_MS = 500;
+// The longest time that a download waits for a save that cannot use keepalive.
+const SAVE_BEFORE_DOWNLOAD_MAX_WAIT_MS = 4000;
 
 function hasTrackableDestination(type: QRTypeValue, content: string): boolean {
   return TRACKABLE_TYPES.has(type) && /^https?:\/\//i.test(buildQRData(type, content));
@@ -628,11 +631,7 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
       } catch {
         // The active QR code no longer depends on browser storage.
       }
-      fetch("/api/qr/track", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type }),
-      }).catch(() => {});
+      postInBackground("/api/qr/track", JSON.stringify({ type }));
     } catch (activationError) {
       setTrackedStatus("ready");
       setError(
@@ -686,30 +685,29 @@ export function QRGenerator({ defaultType = "URL", compact = false }: QRGenerato
         logoMargin,
         logoOverscan,
       });
-      downloadBlob(blob, `qr-anvil-${type.toLowerCase()}.${format}`);
-      setHasDownloaded(true);
-
       // Count and save a Direct code only after it renders, so content that
       // does not fit in one QR code is never counted or saved. Each design
       // counts once: another format of the same code is not a new code.
+      // The requests start before the download, and they use keepalive:
+      // Safari and the other iOS browsers cancel open requests when a
+      // download starts.
       if (isDirect && directSavedKeyRef.current !== saveKey) {
         directSavedKeyRef.current = saveKey;
         // Anonymous counter: records only the QR type, never the content.
-        fetch("/api/qr/track", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type }),
-        }).catch(() => {});
+        postInBackground("/api/qr/track", JSON.stringify({ type }));
         // Save Direct codes to the account when signed in. A save failure
-        // does not affect the download.
+        // does not stop the download. A save that is too large for
+        // keepalive (a large logo) gets a short time to finish first.
         if (isSignedIn) {
-          fetch("/api/qr/generate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: saveKey,
-          }).catch(() => {});
+          const save = postInBackground("/api/qr/generate", saveKey);
+          if (!save.keepalive) {
+            await waitAtMost(save.done, SAVE_BEFORE_DOWNLOAD_MAX_WAIT_MS);
+          }
         }
       }
+
+      downloadBlob(blob, `qr-anvil-${type.toLowerCase()}.${format}`);
+      setHasDownloaded(true);
     } catch (downloadError) {
       const message =
         getRenderErrorMessage(downloadError, {
