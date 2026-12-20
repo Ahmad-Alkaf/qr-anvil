@@ -49,7 +49,12 @@ export function postInBackground(
       headers: { "Content-Type": "application/json" },
       body,
       keepalive,
-    }).then(release, release);
+    }).then(
+      // The browser frees the keepalive bytes only after the response body
+      // is read, so the counter does the same. The answers are small.
+      (response) => response.arrayBuffer().then(release, release),
+      release
+    );
   } catch {
     release();
     done = Promise.resolve();

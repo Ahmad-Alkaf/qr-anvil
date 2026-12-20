@@ -92,6 +92,41 @@ describe("postInBackground", () => {
     await Promise.all([count.done, second.done, third.done]);
   });
 
+  it("keeps the bytes counted until the response body is read", async () => {
+    // The browser frees the keepalive bytes after the body, not after the
+    // response headers.
+    let closeBody = () => {};
+    let headersSent = () => {};
+    const headers = new Promise<void>((resolve) => {
+      headersSent = resolve;
+    });
+    const fetcher = vi.fn(async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"saved":true}'));
+          closeBody = () => controller.close();
+        },
+      });
+      headersSent();
+      return new Response(stream, { status: 200 });
+    }) as unknown as typeof fetch;
+    const body = "x".repeat(KEEPALIVE_BUDGET_BYTES);
+
+    const first = postInBackground("/api/qr/generate", body, fetcher);
+    await headers;
+    await Promise.resolve();
+    const second = postInBackground("/api/qr/generate", body, okFetch());
+    expect(first.keepalive).toBe(true);
+    expect(second.keepalive).toBe(false);
+    await second.done;
+
+    closeBody();
+    await first.done;
+    const third = postInBackground("/api/qr/generate", body, okFetch());
+    expect(third.keepalive).toBe(true);
+    await third.done;
+  });
+
   it("frees the bytes of a failed request", async () => {
     const { fetcher, pending } = heldFetch();
     const body = "x".repeat(KEEPALIVE_BUDGET_BYTES);
