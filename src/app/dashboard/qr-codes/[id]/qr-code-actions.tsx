@@ -43,7 +43,10 @@ export function QRCodeActions(props: QRCodeActionsProps) {
 
   const [name, setName] = useState(props.name ?? "");
   const [destinationUrl, setDestinationUrl] = useState(props.destinationUrl ?? "");
-  const [savedDestination, setSavedDestination] = useState(props.destinationUrl ?? "");
+  // The stored address, or null when a failed save leaves it unknown.
+  const [savedDestination, setSavedDestination] = useState<string | null>(
+    props.destinationUrl ?? "",
+  );
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -101,6 +104,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status >= 500) setSavedDestination(null);
         const detail =
           data?.details?.properties?.destinationUrl?.errors?.[0] ??
           data?.details?.properties?.name?.errors?.[0];
@@ -110,9 +114,9 @@ export function QRCodeActions(props: QRCodeActionsProps) {
         });
         return;
       }
+      setSavedDestination(data.destinationUrl ?? null);
       if (typeof data.destinationUrl === "string") {
         // Show the stored address, but keep an edit made during the save.
-        setSavedDestination(data.destinationUrl);
         setDestinationUrl((current) =>
           current.trim() === destination ? data.destinationUrl : current,
         );
@@ -120,6 +124,9 @@ export function QRCodeActions(props: QRCodeActionsProps) {
       setSaveMessage({ ok: true, text: "Saved" });
       router.refresh();
     } catch {
+      // The server can have stored the address before the connection failed, so
+      // the next save sends the destination again.
+      setSavedDestination(null);
       setSaveMessage({ ok: false, text: "Failed to save changes" });
     } finally {
       setSaving(false);
