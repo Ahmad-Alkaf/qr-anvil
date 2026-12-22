@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Loader2, Save, AlertCircle, CheckCircle2 } from "lucide-react";
 import { QRPreview } from "@/components/qr/qr-preview";
-import type { QRStyle } from "@/lib/qr";
+import { MAX_DESTINATION_LENGTH, type QRStyle } from "@/lib/qr";
 import {
   renderQRBlob,
   downloadBlob,
@@ -43,6 +43,10 @@ export function QRCodeActions(props: QRCodeActionsProps) {
 
   const [name, setName] = useState(props.name ?? "");
   const [destinationUrl, setDestinationUrl] = useState(props.destinationUrl ?? "");
+  // The stored address, or null when a failed save leaves it unknown.
+  const [savedDestination, setSavedDestination] = useState<string | null>(
+    props.destinationUrl ?? "",
+  );
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -84,10 +88,21 @@ export function QRCodeActions(props: QRCodeActionsProps) {
     e.preventDefault();
     setSaving(true);
     setSaveMessage(null);
-    try {
-      const body: Record<string, string> = { name: name.trim() };
-      if (!props.isDirect) body.destinationUrl = destinationUrl.trim();
 
+    // Send the destination only when it changed, so a new name does not
+    // depend on the address check and does not write back an old address.
+    const destination = destinationUrl.trim();
+    const sendsDestination = !props.isDirect && destination !== savedDestination;
+    const body: Record<string, string> = { name: name.trim() };
+    if (sendsDestination) body.destinationUrl = destination;
+
+    // The server can have stored the address when its answer is lost, so the
+    // next save sends the destination again.
+    const markDestinationUnknown = () => {
+      if (sendsDestination) setSavedDestination(null);
+    };
+
+    try {
       const res = await fetch(`/api/qr/${props.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -95,6 +110,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status >= 500) markDestinationUnknown();
         const detail =
           data?.details?.properties?.destinationUrl?.errors?.[0] ??
           data?.details?.properties?.name?.errors?.[0];
@@ -104,9 +120,19 @@ export function QRCodeActions(props: QRCodeActionsProps) {
         });
         return;
       }
+      if (typeof data.destinationUrl === "string") {
+        // Show the stored address, but keep an edit made during the save.
+        setSavedDestination(data.destinationUrl);
+        setDestinationUrl((current) =>
+          current.trim() === destination ? data.destinationUrl : current,
+        );
+      } else {
+        markDestinationUnknown();
+      }
       setSaveMessage({ ok: true, text: "Saved" });
       router.refresh();
     } catch {
+      markDestinationUnknown();
       setSaveMessage({ ok: false, text: "Failed to save changes" });
     } finally {
       setSaving(false);
@@ -195,7 +221,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
               id="qr-destination"
               type="url"
               required
-              maxLength={2048}
+              maxLength={MAX_DESTINATION_LENGTH}
               value={destinationUrl}
               onChange={(e) => setDestinationUrl(e.target.value)}
               placeholder="https://example.com"
@@ -208,11 +234,11 @@ export function QRCodeActions(props: QRCodeActionsProps) {
           </div>
         )}
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-dark disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-dark disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -231,9 +257,9 @@ export function QRCodeActions(props: QRCodeActionsProps) {
               }`}
             >
               {saveMessage.ok ? (
-                <CheckCircle2 className="h-4 w-4" />
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
               ) : (
-                <AlertCircle className="h-4 w-4" />
+                <AlertCircle className="h-4 w-4 shrink-0" />
               )}
               {saveMessage.text}
             </span>
