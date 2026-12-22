@@ -71,9 +71,12 @@ export const DEFAULT_STYLE: QRStyle = {
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 const LOGO_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
+/** Longest content of a new code, and longest destination of an edited one. */
+export const MAX_CONTENT_LENGTH = 4000;
+
 export const qrGenerateSchema = z.object({
   type: z.enum(QR_TYPES),
-  content: z.string().min(1, "Content is required").max(4000),
+  content: z.string().min(1, "Content is required").max(MAX_CONTENT_LENGTH),
   foregroundColor: z.string().regex(HEX_COLOR).default("#000000"),
   backgroundColor: z
     .union([z.string().regex(HEX_COLOR), z.literal("transparent")])
@@ -122,9 +125,16 @@ export type QRGenerateInput = z.infer<typeof qrGenerateSchema>;
  */
 export const qrPatchSchema = z.object({
   name: z.string().trim().max(255).optional(),
+  // The same address check as for a new Tracked code, so each address that a
+  // code can be made with can also be set later.
   destinationUrl: z
-    .url({ protocol: /^https?$/, hostname: z.regexes.domain })
-    .max(2048)
+    .string()
+    .trim()
+    .max(MAX_CONTENT_LENGTH, "This web address is too long.")
+    .refine(
+      isTrackableAddress,
+      "Enter a full web address, such as https://example.com."
+    )
     .optional(),
   foregroundColor: qrGenerateSchema.shape.foregroundColor.unwrap().optional(),
   backgroundColor: qrGenerateSchema.shape.backgroundColor.unwrap().optional(),
@@ -303,6 +313,25 @@ export function buildQRData(type: QRTypeValue, content: string): string {
 const TRACKABLE_HOSTNAME = /^(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])$/i;
 
 /**
+ * True for a full http(s) address that a Tracked code can redirect to. The
+ * generator, the reservation API, and the destination edit all use this check.
+ */
+export function isTrackableAddress(address: string): boolean {
+  if (!/^https?:\/\//i.test(address)) return false;
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  // URL parsers do not all agree on hosts: Chrome reads "https://my shop" as
+  // the host "my%20shop", but Node.js and Safari refuse it. The host rule
+  // gives the same answer on each platform.
+  return TRACKABLE_HOSTNAME.test(url.hostname);
+}
+
+/**
  * The http(s) address that a Tracked code of this type redirects to, or null
  * when the content does not give one. The generator and the reservation API
  * both use this check, so the browser never asks for a reservation that the
@@ -315,17 +344,5 @@ export function getTrackableDestination(
   if (!TRACKABLE_TYPES.has(type)) return null;
 
   const destination = buildQRData(type, content);
-  if (!/^https?:\/\//i.test(destination)) return null;
-  let url: URL;
-  try {
-    url = new URL(destination);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  // URL parsers do not all agree on hosts: Chrome reads "https://my shop" as
-  // the host "my%20shop", but Node.js and Safari refuse it. The host rule
-  // gives the same answer on each platform.
-  if (!TRACKABLE_HOSTNAME.test(url.hostname)) return null;
-  return destination;
+  return isTrackableAddress(destination) ? destination : null;
 }

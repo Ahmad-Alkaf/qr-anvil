@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Loader2, Save, AlertCircle, CheckCircle2 } from "lucide-react";
 import { QRPreview } from "@/components/qr/qr-preview";
-import type { QRStyle } from "@/lib/qr";
+import { MAX_CONTENT_LENGTH, type QRStyle } from "@/lib/qr";
 import {
   renderQRBlob,
   downloadBlob,
@@ -43,6 +43,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
 
   const [name, setName] = useState(props.name ?? "");
   const [destinationUrl, setDestinationUrl] = useState(props.destinationUrl ?? "");
+  const [savedDestination, setSavedDestination] = useState(props.destinationUrl ?? "");
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -86,7 +87,12 @@ export function QRCodeActions(props: QRCodeActionsProps) {
     setSaveMessage(null);
     try {
       const body: Record<string, string> = { name: name.trim() };
-      if (!props.isDirect) body.destinationUrl = destinationUrl.trim();
+      // Send the destination only when it changed, so a new name does not
+      // depend on the address check and does not write back an old address.
+      const destination = destinationUrl.trim();
+      if (!props.isDirect && destination !== savedDestination) {
+        body.destinationUrl = destination;
+      }
 
       const res = await fetch(`/api/qr/${props.id}`, {
         method: "PATCH",
@@ -103,6 +109,13 @@ export function QRCodeActions(props: QRCodeActionsProps) {
           text: detail || data.error || "Failed to save changes",
         });
         return;
+      }
+      if (typeof data.destinationUrl === "string") {
+        // Show the stored address, but keep an edit made during the save.
+        setSavedDestination(data.destinationUrl);
+        setDestinationUrl((current) =>
+          current.trim() === destination ? data.destinationUrl : current,
+        );
       }
       setSaveMessage({ ok: true, text: "Saved" });
       router.refresh();
@@ -195,7 +208,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
               id="qr-destination"
               type="url"
               required
-              maxLength={2048}
+              maxLength={MAX_CONTENT_LENGTH}
               value={destinationUrl}
               onChange={(e) => setDestinationUrl(e.target.value)}
               placeholder="https://example.com"
