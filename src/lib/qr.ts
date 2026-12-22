@@ -71,8 +71,15 @@ export const DEFAULT_STYLE: QRStyle = {
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 const LOGO_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-/** Longest content of a new code, and longest destination of an edited one. */
+/** Longest content of a new code. */
 export const MAX_CONTENT_LENGTH = 4000;
+
+/**
+ * Longest destination of an edited code. A destination can be longer than the
+ * content it comes from: in a wa.me address, one character of the message can
+ * become 9 (for example "%E2%82%AC" for the euro sign), plus the fixed part.
+ */
+export const MAX_DESTINATION_LENGTH = 9 * MAX_CONTENT_LENGTH + 100;
 
 export const qrGenerateSchema = z.object({
   type: z.enum(QR_TYPES),
@@ -130,7 +137,7 @@ export const qrPatchSchema = z.object({
   destinationUrl: z
     .string()
     .trim()
-    .max(MAX_CONTENT_LENGTH, "This web address is too long.")
+    .max(MAX_DESTINATION_LENGTH, "This web address is too long.")
     .refine(
       isTrackableAddress,
       "Enter a full web address, such as https://example.com."

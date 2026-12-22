@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getTrackableDestination, MAX_CONTENT_LENGTH, qrPatchSchema } from "@/lib/qr";
+import {
+  getTrackableDestination,
+  MAX_CONTENT_LENGTH,
+  MAX_DESTINATION_LENGTH,
+  qrPatchSchema,
+} from "@/lib/qr";
 
 const DESIGN_KEYS = [
   "foregroundColor",
@@ -118,9 +123,25 @@ describe("the destination edit and the reservation use the same address check", 
     });
   });
 
-  it("refuses an address above the content limit", () => {
+  it.each(["€", "م", "\"", "a"])(
+    "accepts the wa.me address of the longest message made of %s",
+    (character) => {
+      const contentOf = (length: number) =>
+        JSON.stringify({ phone: "15550100", message: character.repeat(length) });
+      const perCharacter = contentOf(1).length - contentOf(0).length;
+      const content = contentOf(
+        Math.floor((MAX_CONTENT_LENGTH - contentOf(0).length) / perCharacter)
+      );
+      expect(content.length).toBeGreaterThan(MAX_CONTENT_LENGTH - 2);
+
+      const destinationUrl = getTrackableDestination("WHATSAPP", content);
+      expect(qrPatchSchema.parse({ destinationUrl })).toEqual({ destinationUrl });
+    }
+  );
+
+  it("refuses an address above the length limit", () => {
     const base = "https://example.com/";
-    const atLimit = base + "a".repeat(MAX_CONTENT_LENGTH - base.length);
+    const atLimit = base + "a".repeat(MAX_DESTINATION_LENGTH - base.length);
     expect(qrPatchSchema.safeParse({ destinationUrl: atLimit }).success).toBe(true);
     expect(qrPatchSchema.safeParse({ destinationUrl: `${atLimit}a` }).success).toBe(false);
   });

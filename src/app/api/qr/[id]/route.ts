@@ -84,11 +84,11 @@ export async function PATCH(
   const updated = await prisma.qRCode.update({
     where: { id },
     data: {
+      // Prisma does not write an undefined field. The value read above can be
+      // old when another request changes the same code at the same time.
       name:
-        parsed.data.name === undefined
-          ? qrCode.name
-          : parsed.data.name || null,
-      destinationUrl: parsed.data.destinationUrl ?? qrCode.destinationUrl,
+        parsed.data.name === undefined ? undefined : parsed.data.name || null,
+      destinationUrl: parsed.data.destinationUrl,
       foregroundColor:
         parsed.data.foregroundColor ?? qrCode.foregroundColor,
       backgroundColor:
