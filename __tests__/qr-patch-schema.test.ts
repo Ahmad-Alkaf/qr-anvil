@@ -139,6 +139,21 @@ describe("the destination edit and the reservation use the same address check", 
     }
   );
 
+  it("counts the encoded address, because the redirect sends that form", () => {
+    const base = "https://example.com/?q=";
+    // "م" is "%D9%85" in the encoded address: 6 characters.
+    const letters = Math.floor((MAX_DESTINATION_LENGTH - base.length) / 6);
+    const parse = (count: number) =>
+      qrPatchSchema.safeParse({ destinationUrl: base + "م".repeat(count) });
+
+    expect(parse(letters).success).toBe(true);
+    for (const count of [letters + 1, MAX_DESTINATION_LENGTH]) {
+      expect(parse(count).error?.issues.map((issue) => issue.message)).toEqual([
+        "This web address is too long.",
+      ]);
+    }
+  });
+
   it("refuses an address above the length limit", () => {
     const base = "https://example.com/";
     const atLimit = base + "a".repeat(MAX_DESTINATION_LENGTH - base.length);

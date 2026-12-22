@@ -75,11 +75,15 @@ const LOGO_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2
 export const MAX_CONTENT_LENGTH = 4000;
 
 /**
- * Longest destination of an edited code. A destination can be longer than the
- * content it comes from: in a wa.me address, one character of the message can
- * become 9 (for example "%E2%82%AC" for the euro sign), plus the fixed part.
+ * Longest destination of an edited code, in its encoded form: the redirect
+ * sends this form, and a header that is too large breaks the scan. It can be
+ * longer than the content of the code: in a wa.me address, one character of the
+ * message can become 9 (for example "%E2%82%AC" for the euro sign), plus the
+ * fixed part.
  */
 export const MAX_DESTINATION_LENGTH = 9 * MAX_CONTENT_LENGTH + 100;
+
+const DESTINATION_TOO_LONG = "This web address is too long.";
 
 export const qrGenerateSchema = z.object({
   type: z.enum(QR_TYPES),
@@ -137,10 +141,14 @@ export const qrPatchSchema = z.object({
   destinationUrl: z
     .string()
     .trim()
-    .max(MAX_DESTINATION_LENGTH, "This web address is too long.")
+    .max(MAX_DESTINATION_LENGTH, { error: DESTINATION_TOO_LONG, abort: true })
+    .refine(isTrackableAddress, {
+      error: "Enter a full web address, such as https://example.com.",
+      abort: true,
+    })
     .refine(
-      isTrackableAddress,
-      "Enter a full web address, such as https://example.com."
+      (address) => new URL(address).href.length <= MAX_DESTINATION_LENGTH,
+      DESTINATION_TOO_LONG
     )
     .optional(),
   foregroundColor: qrGenerateSchema.shape.foregroundColor.unwrap().optional(),
