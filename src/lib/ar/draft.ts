@@ -148,16 +148,19 @@ export function clearDraft(storage: DraftStorage) {
 /**
  * Reads and removes the draft, so it comes back only one time. Null when there
  * is no draft, or when it is too old or not valid. The work of a signed-in
- * user comes back only for the same user, so it also goes away after a
- * sign-out. "wait" when that user is not known yet: then the draft stays.
+ * user comes back only for the same user, and it goes away for another user.
+ *
+ * In two cases the draft stays: "wait" until Clerk answers, and "signed-out"
+ * when nobody is signed in now. A session can end while the user works, and
+ * then the same user can sign in again. A sign-out removes the draft itself.
  */
 export function takeDraft(
   storage: DraftStorage,
   userId: UserId,
   now = Date.now(),
-): GeneratorWork | "wait" | null {
+): GeneratorWork | "wait" | "signed-out" | null {
   const draft = readDraft(storage, now);
-  if (draft?.owner && userId === undefined) return "wait";
+  if (draft?.owner && !userId) return userId === undefined ? "wait" : "signed-out";
   clearDraft(storage);
   if (!draft || (draft.owner && draft.owner !== userId)) return null;
   const { work } = draft;

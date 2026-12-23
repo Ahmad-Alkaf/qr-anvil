@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAccount } from "@/lib/ar/account";
 import {
   ApiError,
   createCodeRecorder,
@@ -42,13 +43,18 @@ describe("draft of the Arabic generator", () => {
     expect(takeDraft(storage, "user-1", NOW + 5 * 60_000)).toBeNull();
   });
 
-  it("does not show the work of a user after the sign-out, or to another user", () => {
-    for (const nextUser of [null, "user-2"]) {
-      const storage = memoryStorage();
-      saveDraft(storage, WORK, "user-1", NOW);
-      expect(takeDraft(storage, nextUser, NOW)).toBeNull();
-      expect(storage.data.size).toBe(0);
-    }
+  it("removes the work of a user when another user signs in", () => {
+    const storage = memoryStorage();
+    saveDraft(storage, WORK, "user-1", NOW);
+    expect(takeDraft(storage, "user-2", NOW)).toBeNull();
+    expect(storage.data.size).toBe(0);
+  });
+
+  it("hides the work after the session ended, and gives it back to the same user", () => {
+    const storage = memoryStorage();
+    saveDraft(storage, WORK, "user-1", NOW);
+    expect(takeDraft(storage, null, NOW)).toBe("signed-out");
+    expect(takeDraft(storage, "user-1", NOW)).toEqual(WORK);
   });
 
   it("gives the work back to the same user, when that user is known", () => {
@@ -114,6 +120,35 @@ describe("draft of the Arabic generator", () => {
     const storage = { getItem: blocked, setItem: blocked, removeItem: blocked };
     expect(() => saveDraft(storage, WORK, null, NOW)).not.toThrow();
     expect(takeDraft(storage, null, NOW)).toBeNull();
+  });
+});
+
+describe("getAccount", () => {
+  const waiting = { isLoaded: false, userId: undefined };
+  const nobody = { isLoaded: true, userId: null };
+
+  it("knows a sign-out from the first page load and from an ended session", () => {
+    expect(getAccount(waiting, null, false)).toEqual({
+      state: "unknown",
+      userId: undefined,
+      isSigningOut: false,
+    });
+    // Clerk takes the user away before its request, and again at the end.
+    expect(getAccount(waiting, "user-1", false).isSigningOut).toBe(true);
+    expect(getAccount(waiting, "user-1", true).isSigningOut).toBe(true);
+    // The session ended: Clerk answers directly.
+    expect(getAccount(nobody, "user-1", false)).toEqual({
+      state: "signed-out",
+      userId: null,
+      isSigningOut: false,
+    });
+  });
+
+  it("does not wait longer than some seconds for Clerk", () => {
+    expect(getAccount(waiting, null, true).state).toBe("signed-out");
+    expect(getAccount({ isLoaded: true, userId: "user-1" }, null, true).state).toBe(
+      "signed-in",
+    );
   });
 });
 

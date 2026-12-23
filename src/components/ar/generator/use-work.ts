@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Account } from "@/lib/ar/account";
 import {
   clearDraft,
   EMPTY_WORK,
   saveDraft,
   takeDraft,
   type GeneratorWork,
-  type UserId,
 } from "@/lib/ar/draft";
 import { AR_QR_TYPES } from "@/lib/ar/form";
 import { getSessionStorage } from "@/lib/generator-draft";
@@ -32,14 +32,19 @@ function readEarlyInput(): Pick<GeneratorWork, "type"> & { link: string } {
  *
  * `isSaved` is true when the work is already an editable code of the account,
  * so it must not come back as new work.
+ *
+ * `hasHiddenWork` is true when the work of a signed-in user waits for that
+ * user, and nobody is signed in now.
  */
-export function useWork(userId: UserId, isSaved: boolean) {
+export function useWork({ userId, isSigningOut }: Account, isSaved: boolean) {
   const [work, setWork] = useState<GeneratorWork>(EMPTY_WORK);
-  const latest = useRef({ work, userId, isSaved });
+  const [isDraftHidden, setIsDraftHidden] = useState(false);
+  const mustForget = isSaved || isSigningOut;
+  const latest = useRef({ work, userId, mustForget });
   const isRestored = useRef(false);
 
   useEffect(() => {
-    latest.current = { work, userId, isSaved };
+    latest.current = { work, userId, mustForget };
   });
 
   // The draft is read after the first frame, so the first render is the same
@@ -50,10 +55,12 @@ export function useWork(userId: UserId, isSaved: boolean) {
     const frame = window.requestAnimationFrame(() => {
       const storage = getSessionStorage();
       const draft = storage && takeDraft(storage, userId);
-      isRestored.current = draft !== "wait";
+      const isWaiting = draft === "wait" || draft === "signed-out";
+      isRestored.current = !isWaiting;
+      setIsDraftHidden(draft === "signed-out");
       // The user entered new work while the draft had to wait.
       if (latest.current.work !== EMPTY_WORK) return;
-      const saved = draft === "wait" ? null : draft;
+      const saved = isWaiting ? null : draft;
       if (early.link || early.type !== EMPTY_WORK.type) {
         setWork((current) => {
           const { form, ...rest } = saved ?? current;
@@ -81,11 +88,14 @@ export function useWork(userId: UserId, isSaved: boolean) {
     const save = () => {
       const storage = getSessionStorage();
       if (!storage) return;
-      const { work: lastWork, userId: owner, isSaved: isCode } = latest.current;
+      const { work: lastWork, userId: owner, mustForget: isForgotten } = latest.current;
+      if (isForgotten) {
+        clearDraft(storage);
+        return;
+      }
       // Before the draft is read, the empty work must not replace it.
       if (!isRestored.current && lastWork === EMPTY_WORK) return;
-      if (isCode) clearDraft(storage);
-      else saveDraft(storage, lastWork, owner);
+      saveDraft(storage, lastWork, owner);
     };
     window.addEventListener("pagehide", save);
     return () => {
@@ -100,5 +110,6 @@ export function useWork(userId: UserId, isSaved: boolean) {
     setWork(change);
   }, []);
 
-  return [work, changeWork] as const;
+  const hasHiddenWork = isDraftHidden && work === EMPTY_WORK;
+  return { work, changeWork, hasHiddenWork };
 }

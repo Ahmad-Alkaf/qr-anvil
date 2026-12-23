@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { Account } from "@/lib/ar/account";
 import {
   ApiError,
   countEditableCode,
@@ -41,7 +42,7 @@ import { getSignInHref } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 import { Address } from "../address";
 import { linkClass, primaryButtonClass, secondaryButtonClass } from "../styles";
-import { useAccount, type Account } from "../use-account";
+import { useAccount } from "../use-account";
 import { ContentFields, getProblemFieldId } from "./content-fields";
 import { DesignPanel } from "./design-panel";
 import { Downloads } from "./downloads";
@@ -90,8 +91,8 @@ interface ActionError {
   needsSignIn?: boolean;
 }
 
-/** Starts again when a signed-in user signs out or changes, so the next user
- * does not see the work. A sign-in keeps the work. */
+/** Starts again when a signed-in user signs out or changes, or when the session
+ * ends, so the next user does not see the work. A sign-in keeps the work. */
 export function ArabicGenerator() {
   const account = useAccount();
   const { userId } = account;
@@ -104,7 +105,7 @@ export function ArabicGenerator() {
 
 function Generator({ account }: { account: Account }) {
   const [code, setCode] = useState<CreatedCode | null>(null);
-  const [work, changeWork] = useWork(account.userId, code !== null);
+  const { work, changeWork, hasHiddenWork } = useWork(account, code !== null);
   /** The work before "start again", until the user enters something new. */
   const [removedWork, setRemovedWork] = useState<GeneratorWork | null>(null);
   const [showProblem, setShowProblem] = useState(false);
@@ -255,6 +256,18 @@ function Generator({ account }: { account: Account }) {
           <CreatedSummary code={code} saveState={saveState} onStartAgain={startAgain} />
         ) : (
           <>
+            {hasHiddenWork && (
+              <p
+                role="alert"
+                className="rounded-xl border border-gray-700 px-4 py-3 text-sm leading-6 text-gray-200"
+              >
+                لم تعد مسجّل الدخول، فأخفينا عملك. سجّل الدخول بالحساب نفسه ليعود، ما عدا بيانات
+                الواي فاي.{" "}
+                <Link href={signInHref} className={linkClass}>
+                  تسجيل الدخول
+                </Link>
+              </p>
+            )}
             {removedWork && <UndoLine onUndo={() => change(() => removedWork)} />}
             <RadioTiles
               name="ar-type"
@@ -356,9 +369,13 @@ function Generator({ account }: { account: Account }) {
               <span>
                 {error.text}{" "}
                 {error.needsSignIn && (
-                  <Link href={signInHref} className={linkClass}>
-                    تسجيل الدخول
-                  </Link>
+                  <>
+                    سيعود عملك بعد{" "}
+                    <Link href={signInHref} className={linkClass}>
+                      تسجيل الدخول
+                    </Link>
+                    .
+                  </>
                 )}
               </span>
             </p>

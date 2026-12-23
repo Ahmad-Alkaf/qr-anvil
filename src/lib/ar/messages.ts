@@ -69,7 +69,7 @@ export function describeRenderError(error: unknown, context: RenderErrorContext)
  * is a request without an answer. */
 export function describeApiError(status: number | null): string {
   if (status === null) return "تعذّر الاتصال. تأكد من الإنترنت ثم حاول مرة أخرى.";
-  if (status === 401) return "انتهت جلسة الدخول. سجّل الدخول مرة أخرى، وسيبقى عملك كما هو.";
+  if (status === 401) return "انتهت جلسة الدخول. سجّل الدخول مرة أخرى.";
   if (status === 404) return "لم نجد هذا الباركود. ربما حُذف.";
   if (status === 429) return "أرسلت طلبات كثيرة في وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.";
   if (status === 400) return "لم يُقبل هذا المحتوى. راجع الرابط ثم حاول مرة أخرى.";
