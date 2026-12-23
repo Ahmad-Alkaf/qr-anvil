@@ -11,7 +11,7 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 - **Direct vs Tracked QR codes.** Direct QR encodes content directly (no server round-trip needed for the data). Tracked QR encodes a redirect URL (`/r/[shortCode]`) that goes through the server, enabling scan analytics and editable destinations.
 - **Redirect route** at `src/app/r/[shortCode]/route.ts` handles tracked QR scans: looks up destination, 302-redirects, then logs scan data with `after()` (geo from Cloudflare or Vercel headers via `src/lib/request.ts`, UA parsing, truncated IP).
 - **Download formats:** PNG/SVG generated client-side via `qr-code-styling`, PDF wraps a PNG using `pdf-lib` — all in the browser (`src/lib/qr-export.ts`).
-- **Dashboard detail page** (`/dashboard/qr-codes/[id]`) re-renders the stored QR code for download and lets the owner edit the name and, for tracked codes, the destination URL (PATCH `/api/qr/[id]`).
+- **Dashboard detail page** (`/dashboard/qr-codes/[id]`) re-renders the stored QR code for download and lets the owner edit the name and, for tracked codes, the destination URL (PATCH `/api/qr/[id]`). A destination is never a short link of this site (`isTrackableAddress` in `src/lib/qr.ts`), because such a code can open itself.
 
 ### Arabic pages
 
@@ -20,6 +20,7 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 - **Each root layout has its own stylesheet and fonts** (`globals.css`, `ar/ar.css`, `global-not-found.css`), and all of them use `theme.css`. Do not import `globals.css` in an Arabic file: it leaves out the classes of the Arabic pages, and Turbopack puts both languages in one stylesheet, so each page preloads the fonts of the other language. After a change, compare the `rel="preload"` font links in the served HTML of `/` and `/ar`.
 - The generator is `src/components/ar/generator/`, its logic and texts are in `src/lib/ar/`. The English generator (`src/components/qr/qr-generator.tsx`) is separate. Both use `qr-preview.tsx`, `qr-styling-options.ts`, and `qr-export.ts`. The dashboard components in `src/components/dashboard/` take their text as a prop, and `src/lib/qr-code-queries.ts` has the queries of both languages.
 - On `/ar`, a direct code needs no account for each type and format. A tracked code needs one.
+- The work in the Arabic generator stays in the tab for the way through the sign-in (`src/lib/ar/draft.ts`). It never holds the Wi-Fi fields, and only the same user gets it back.
 - "باركود" is the usual word for a QR code in the Gulf. A tracked code is "باركود قابل للتعديل". Dates and numbers use Latin digits (`AR_LOCALE`). Put addresses and phone numbers in `<bdi>` or `dir="ltr"`.
 - `src/lib/ar/clerk-text.ts` corrects and completes the Arabic text of `@clerk/localizations`. Keep that package at the version that `@clerk/ui` needs.
 - `public/og/ar.png` is a screenshot of `scripts/og-ar.html`, because `next/og` does not join Arabic letters.
