@@ -1,4 +1,4 @@
-import { isTrackableAddress, MAX_CONTENT_LENGTH } from "@/lib/qr";
+import { isWebAddress, MAX_CONTENT_LENGTH } from "@/lib/qr";
 import { removeDirectionMarks } from "./input";
 
 export type LinkProblem = "not-a-link" | "text-with-link" | "too-long";
@@ -14,6 +14,8 @@ export type LinkResult =
     };
 
 const LINK_IN_TEXT = /https?:\/\/[^\s<>"«»،؛]+/i;
+/** The URL parser accepts these marks as letters of a domain. */
+const ARABIC_MARK_IN_HOST = /^https?:\/\/[^/?#]*[،؛؟]/i;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 /** A name with a dot and a last part of letters ("xn--" is its ASCII form). */
 const FULL_DOMAIN = /^(?:[a-z0-9_-]+\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)\.?$/i;
@@ -24,8 +26,11 @@ const FULL_DOMAIN = /^(?:[a-z0-9_-]+\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)\.?$/i;
  * because some QR readers do not open the other form. An ASCII address stays
  * as the user wrote it.
  */
-export function parseLink(input: string): LinkResult {
-  const text = removeDirectionMarks(input).trim();
+export function parseLink(input: string, maxLength = MAX_CONTENT_LENGTH): LinkResult {
+  // The comma of the sentence that the address was copied from.
+  const text = removeDirectionMarks(input)
+    .trim()
+    .replace(/[،؛\s]+$/, "");
   if (!text) return { status: "empty" };
 
   // "https:/shop.com" and "https://https://shop.com" are typing errors of one
@@ -36,7 +41,7 @@ export function parseLink(input: string): LinkResult {
     : `https://${text}`;
 
   if (!isFullAddress(address, !scheme)) {
-    const found = LINK_IN_TEXT.exec(text)?.[0].replace(/[.,!?)\]]+$/, "");
+    const found = LINK_IN_TEXT.exec(text)?.[0].replace(/[.,!?؟)\]]+$/, "");
     return found && found !== text && isFullAddress(found, false)
       ? { status: "invalid", problem: "text-with-link", found }
       : { status: "invalid", problem: "not-a-link" };
@@ -44,13 +49,13 @@ export function parseLink(input: string): LinkResult {
 
   const isPlain = /^[\x21-\x7e]+$/.test(address);
   const encoded = isPlain ? address : new URL(address).href;
-  return encoded.length > MAX_CONTENT_LENGTH
+  return encoded.length > maxLength
     ? { status: "invalid", problem: "too-long" }
     : { status: "ok", address: encoded };
 }
 
 function isFullAddress(address: string, isSchemeAdded: boolean): boolean {
-  if (!isTrackableAddress(address)) return false;
+  if (!isWebAddress(address) || ARABIC_MARK_IN_HOST.test(address)) return false;
   const { hostname, username, password } = new URL(address);
   // "name@shop.com" is an email address, not a link with a user name.
   if (isSchemeAdded && (username || password)) return false;

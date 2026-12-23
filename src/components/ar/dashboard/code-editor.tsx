@@ -8,8 +8,9 @@ import {
   type QRCodeActionsText,
 } from "@/components/dashboard/qr-code-actions";
 import { getDefaultCodeName } from "@/lib/ar/format";
-import { parseLink, toReadableAddress } from "@/lib/ar/link";
-import { describeApiError, describeRenderError, FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
+import { toReadableAddress } from "@/lib/ar/link";
+import { describeApiError, describeRenderError } from "@/lib/ar/messages";
+import { readNewAddress } from "@/lib/ar/new-address";
 import type { QRTypeValue } from "@/lib/qr";
 
 const TEXT: QRCodeActionsText = {
@@ -26,20 +27,7 @@ const TEXT: QRCodeActionsText = {
   describeSaveError: (status) => describeApiError(status),
 };
 
-const ADDRESS_FORMAT: AddressFormat = {
-  parse: (value) => {
-    const link = parseLink(value);
-    if (link.status === "ok") return { address: link.address };
-    if (link.status === "empty") return { error: "اكتب الرابط الجديد." };
-    return {
-      error:
-        link.problem === "not-a-link"
-          ? "هذا ليس رابطًا كاملًا. اكتبه مثل: example.com."
-          : FORM_PROBLEM_TEXT[link.problem],
-    };
-  },
-  show: toReadableAddress,
-};
+const ADDRESS_FORMAT: AddressFormat = { parse: readNewAddress, show: toReadableAddress };
 
 /** The shared editor of a saved code, in Arabic. */
 export function ArabicCodeEditor(props: Omit<QRCodeActionsProps, "text" | "addressFormat">) {

@@ -1,5 +1,6 @@
 import type { ColorProblem } from "./colors";
 import type { FormProblem } from "./form";
+import { FULL_NUMBER_EXAMPLE } from "./phone";
 import type { LogoProblem } from "@/lib/logo-image";
 import {
   getRenderErrorCause,
@@ -9,12 +10,17 @@ import {
 
 export const FORM_PROBLEM_TEXT: Record<FormProblem, string> = {
   "not-a-link":
-    "هذا ليس رابطًا كاملًا. اكتبه مثل: example.com. وإن أردت باركود لنص عادي فاختر «نص» في الأعلى.",
+    "هذا ليس رابطًا كاملًا. اكتبه مثل: example.com. وإن أردت باركودًا لنص عادي فاختر «نص» في الأعلى.",
   "text-with-link": "لصقت نصًا فيه رابط. نحتاج إلى الرابط وحده.",
   "too-long": "المحتوى أطول مما يتسع له باركود واحد. اختصره.",
+  "own-short-link":
+    "هذا رابط باركود قابل للتعديل من QR Anvil. اكتب الرابط الذي تريد أن يفتحه الباركود.",
   "wifi-password-missing":
     "اكتب كلمة مرور الشبكة، أو اختر «بدون كلمة مرور» إن كانت الشبكة مفتوحة.",
   "wifi-password-short": "كلمة مرور الواي فاي لا تقل عن 8 أحرف. تأكد منها.",
+  "wifi-password-letters":
+    "كلمة مرور الواي فاي لا تقبل إلا الأحرف الإنجليزية والأرقام والرموز. راجعها.",
+  "phone-without-country-code": `هذا الرقم غير صحيح. اكتبه كاملًا مع رمز الدولة، مثل: \u2066${FULL_NUMBER_EXAMPLE}\u2069.`,
   "phone-invalid": "هذا الرقم غير صحيح. اكتبه بالأرقام فقط، مثل: 0501234567.",
 };
 
@@ -43,7 +49,18 @@ const RENDER_ERROR_TEXT: Record<RenderErrorCause, string> = {
   "saved-logo-failed": "تعذّر رسم الشعار المحفوظ لهذا الباركود.",
 };
 
+/** The PDF part loads at the first use. Each browser and the bundler have their
+ * own error for a script that does not load. */
+function isLoadError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === "ChunkLoadError" ||
+      /load chunk|imported module|module script/i.test(error.message))
+  );
+}
+
 export function describeRenderError(error: unknown, context: RenderErrorContext): string {
+  if (isLoadError(error)) return describeApiError(null);
   const cause = getRenderErrorCause(error, context);
   return cause ? RENDER_ERROR_TEXT[cause] : "تعذّر إنشاء الباركود. حاول مرة أخرى.";
 }

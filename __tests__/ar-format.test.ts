@@ -90,7 +90,20 @@ describe("Arabic messages", () => {
     expect(describeRenderError(tooLong, context)).toContain("مقاومة التلف");
     expect(describeRenderError(tooLong, { ...context, level: "L" })).toContain("أطول");
     expect(describeRenderError(tooLong, { ...context, hasLogo: true })).toContain("شعار");
-    expect(describeRenderError(new Error("other"), context)).toContain("حاول مرة أخرى");
+    expect(describeRenderError(new Error("other"), context)).toBe(
+      "تعذّر إنشاء الباركود. حاول مرة أخرى.",
+    );
+  });
+
+  it("names the connection when the PDF part does not load", () => {
+    const context = { hasLogo: false, level: "M", editable: true } as const;
+    const turbopack = Object.assign(new Error("Failed to load chunk /_next/a.js"), {
+      name: "ChunkLoadError",
+    });
+    const safari = new TypeError("Importing a module script failed.");
+    for (const error of [turbopack, safari]) {
+      expect(describeRenderError(error, context)).toContain("تأكد من الإنترنت");
+    }
   });
 });
 

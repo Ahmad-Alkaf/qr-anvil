@@ -36,6 +36,7 @@ export const PHONE_COUNTRIES: readonly PhoneCountry[] = [
 export const DEFAULT_PHONE_COUNTRY = "966";
 /** The user types the full international number. */
 export const OTHER_COUNTRY = "other";
+export const FULL_NUMBER_EXAMPLE = "+905012345678";
 
 export type PhoneResult =
   | { status: "empty" }
@@ -54,8 +55,8 @@ const MAX_DIGITS = 15;
 
 /**
  * The international number for a WhatsApp link. A user writes a number in many
- * ways: 0501234567, 501234567, 966501234567, +966 50 123 4567, 00966…, and with
- * Arabic digits. A wrong form gives a code that opens no chat.
+ * ways: 0501234567, 501234567, 966501234567, 9660501234567, +966 50 123 4567,
+ * 00966…, and with Arabic digits. A wrong form gives a code that opens no chat.
  */
 export function parsePhone(countryCode: string, input: string): PhoneResult {
   const text = toLatinDigits(removeDirectionMarks(input)).trim();
@@ -90,12 +91,12 @@ export function parsePhone(countryCode: string, input: string): PhoneResult {
   };
 }
 
-/** True for "966501234567" when the country is 966, but not for a local
- * number that starts with the same digits. */
+/** True for "966501234567" and "9660501234567" when the country is 966, but not
+ * for a local number that starts with the same digits. */
 function hasCountryCode(digits: string, { code, digits: lengths }: PhoneCountry) {
   return (
     digits.startsWith(code) &&
     !lengths.includes(digits.length) &&
-    lengths.includes(digits.length - code.length)
+    lengths.includes(digits.slice(code.length).replace(/^0+/, "").length)
   );
 }

@@ -1,9 +1,20 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
-import type { ArQRType, ContentForm, FormContent, WifiSecurity } from "@/lib/ar/form";
+import {
+  readWifiPassword,
+  type ArQRType,
+  type ContentForm,
+  type FormContent,
+  type WifiSecurity,
+} from "@/lib/ar/form";
 import { FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
 import { toReadableAddress } from "@/lib/ar/link";
-import { OTHER_COUNTRY, parsePhone, PHONE_COUNTRIES } from "@/lib/ar/phone";
+import {
+  FULL_NUMBER_EXAMPLE,
+  OTHER_COUNTRY,
+  parsePhone,
+  PHONE_COUNTRIES,
+} from "@/lib/ar/phone";
 import { MAX_CONTENT_LENGTH } from "@/lib/qr";
 import { cn } from "@/lib/utils";
 import { inputClass, linkClass } from "../styles";
@@ -56,8 +67,11 @@ export function ContentFields(props: ContentFieldsProps) {
 }
 
 function getProblemText({ type, content, showProblem }: ContentFieldsProps) {
-  if (!showProblem || content.status === "ok") return undefined;
-  return content.status === "empty" ? EMPTY_TEXT[type] : FORM_PROBLEM_TEXT[content.problem];
+  if (content.status === "ok") return undefined;
+  if (content.status === "empty") return showProblem ? EMPTY_TEXT[type] : undefined;
+  // The user can cause this one with a tile, away from the field.
+  const isUrgent = content.problem === "own-short-link";
+  return showProblem || isUrgent ? FORM_PROBLEM_TEXT[content.problem] : undefined;
 }
 
 function LinkField(props: ContentFieldsProps) {
@@ -72,7 +86,7 @@ function LinkField(props: ContentFieldsProps) {
         <button
           type="button"
           onClick={() => onChange({ link: found })}
-          className={cn(linkClass, "break-all text-start")}
+          className={cn(linkClass, "wrap-anywhere text-start")}
         >
           استخدم <bdi dir="ltr">{found}</bdi>
         </button>
@@ -90,7 +104,7 @@ function LinkField(props: ContentFieldsProps) {
         isChanged && (
           <>
             سيفتح الباركود:{" "}
-            <bdi dir="ltr" className="break-all text-gray-200">
+            <bdi dir="ltr" className="wrap-anywhere text-gray-200">
               {address}
             </bdi>
           </>
@@ -124,6 +138,8 @@ const SECURITY_NAMES: Record<WifiSecurity, string> = {
 };
 
 const EDGE_SPACE_TEXT = "توجد مسافة في أول الكلمة أو آخرها. احذفها إن لم تكن مقصودة.";
+const DIGITS_TEXT =
+  "كتبت أرقامًا عربية (١٢٣). نضعها في الباركود هكذا (123)، لأن شبكات الواي فاي لا تقبل غيرها.";
 const hasEdgeSpace = (value: string) => value !== "" && value !== value.trim();
 
 function WifiFields(props: ContentFieldsProps) {
@@ -178,7 +194,11 @@ function WifiFields(props: ContentFieldsProps) {
           id={WIFI_PASSWORD_ID}
           label="كلمة المرور"
           error={passwordError}
-          hint={hasEdgeSpace(form.wifiPassword) && showProblem && EDGE_SPACE_TEXT}
+          hint={
+            readWifiPassword(form.wifiPassword).hasNewDigits
+              ? DIGITS_TEXT
+              : hasEdgeSpace(form.wifiPassword) && showProblem && EDGE_SPACE_TEXT
+          }
         >
           <div className="relative" dir="ltr">
             <input
@@ -267,7 +287,7 @@ function WhatsAppFields(props: ContentFieldsProps) {
           type="tel"
           dir="ltr"
           autoComplete="off"
-          placeholder={isOther ? "+905012345678" : undefined}
+          placeholder={isOther ? FULL_NUMBER_EXAMPLE : undefined}
           value={form.phone}
           onChange={(event) => onChange({ phone: event.target.value })}
           onBlur={onLeave}

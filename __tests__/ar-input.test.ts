@@ -1,10 +1,28 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getColorProblem, parseHexColor } from "@/lib/ar/colors";
-import { AR_QR_TYPES, EMPTY_FORM, getFormContent } from "@/lib/ar/form";
+import { AR_QR_TYPES, EMPTY_FORM, getFormContent, readWifiPassword } from "@/lib/ar/form";
+import { trimDirectionMarks } from "@/lib/ar/input";
 import { parseLink, toReadableAddress } from "@/lib/ar/link";
 import { COLOR_PROBLEM_TEXT, FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
-import { OTHER_COUNTRY, parsePhone, PHONE_COUNTRIES } from "@/lib/ar/phone";
-import { buildQRData, isTrackableAddress, MAX_CONTENT_LENGTH } from "@/lib/qr";
+import { readNewAddress } from "@/lib/ar/new-address";
+import {
+  DEFAULT_PHONE_COUNTRY,
+  OTHER_COUNTRY,
+  parsePhone,
+  PHONE_COUNTRIES,
+} from "@/lib/ar/phone";
+import {
+  buildQRData,
+  isTrackableAddress,
+  MAX_CONTENT_LENGTH,
+  MAX_DESTINATION_LENGTH,
+} from "@/lib/qr";
+
+// SITE_URL in the tests is "http://localhost:3000", which is not a public link.
+vi.mock("@/lib/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/constants")>()),
+  SITE_URL: "https://qr-anvil.com",
+}));
 
 const RLM = "\u200f";
 
@@ -19,6 +37,8 @@ describe("parseLink", () => {
     [`${RLM}https://example.com/a${RLM}`, "https://example.com/a"],
     ["https://example.com/?q=1&b=2#top", "https://example.com/?q=1&b=2#top"],
     ["https://192.168.1.10/menu", "https://192.168.1.10/menu"],
+    ["https://example.com،", "https://example.com"],
+    ["example.com/menu؛ ", "https://example.com/menu"],
   ])("reads %j as %s", (input, address) => {
     expect(parseLink(input)).toEqual({ status: "ok", address });
   });
@@ -38,12 +58,16 @@ describe("parseLink", () => {
     expect(parseLink(input)).toEqual({ status: "empty" });
   });
 
-  it.each(["قائمة الطعام", "menu", "1.5", "name@example.com", "ftp://example.com", "https://"])(
-    "does not accept %j",
-    (input) => {
-      expect(parseLink(input)).toMatchObject({ status: "invalid", problem: "not-a-link" });
-    },
-  );
+  it.each([
+    "قائمة الطعام",
+    "menu",
+    "1.5",
+    "name@example.com",
+    "ftp://example.com",
+    "https://",
+  ])("does not accept %j", (input) => {
+    expect(parseLink(input)).toMatchObject({ status: "invalid", problem: "not-a-link" });
+  });
 
   it("offers the address in a longer text", () => {
     expect(parseLink("شاهد القائمة: https://example.com/menu.")).toEqual({
@@ -51,6 +75,22 @@ describe("parseLink", () => {
       problem: "text-with-link",
       found: "https://example.com/menu",
     });
+  });
+
+  it.each(["https://example.com؟", "https://example.com،شكرا"])(
+    "does not read an Arabic mark as a part of the domain: %s",
+    (input) => {
+      expect(parseLink(input)).toMatchObject({
+        status: "invalid",
+        found: "https://example.com",
+      });
+    },
+  );
+
+  it("accepts a longer address for an edited code", () => {
+    const input = `https://wa.me/966501234567?text=${"م".repeat(1000)}`;
+    expect(parseLink(input)).toMatchObject({ problem: "too-long" });
+    expect(parseLink(input, MAX_DESTINATION_LENGTH)).toMatchObject({ status: "ok" });
   });
 
   it("counts the length of the encoded address", () => {
@@ -71,7 +111,10 @@ describe("parseLink", () => {
 
 describe("toReadableAddress", () => {
   it.each([
-    ["https://example.com/%D9%82%D9%84%D9%85?q=%D8%A3#%D8%A8", "https://example.com/قلم?q=أ#ب"],
+    [
+      "https://example.com/%D9%82%D9%84%D9%85?q=%D8%A3#%D8%A8",
+      "https://example.com/قلم?q=أ#ب",
+    ],
     ["https://example.com/caf%C3%A9", "https://example.com/café"],
     // An encoded reserved character has another meaning than the character.
     ["https://example.com/a%2Fb%3Fc%25", "https://example.com/a%2Fb%3Fc%25"],
@@ -96,6 +139,8 @@ describe("parsePhone", () => {
     "+966 (0) 50 123 4567",
     "00966501234567",
     "966501234567",
+    "9660501234567",
+    "966 050 123 4567",
     "٠٥٠١٢٣٤٥٦٧",
     "۰۵۰۱۲۳۴۵۶۷",
     `${RLM}0501234567`,
@@ -109,7 +154,9 @@ describe("parsePhone", () => {
 
   it("keeps the country of a full number", () => {
     expect(parsePhone("966", "+201001234567")).toMatchObject({ number: "201001234567" });
-    expect(parsePhone(OTHER_COUNTRY, "447700900123")).toMatchObject({ number: "447700900123" });
+    expect(parsePhone(OTHER_COUNTRY, "447700900123")).toMatchObject({
+      number: "447700900123",
+    });
   });
 
   it("does not read the start of a local number as the country code", () => {
@@ -118,7 +165,10 @@ describe("parsePhone", () => {
   });
 
   it("tells when the length is not usual", () => {
-    expect(parsePhone("966", "05012345")).toMatchObject({ status: "ok", isUnusualLength: true });
+    expect(parsePhone("966", "05012345")).toMatchObject({
+      status: "ok",
+      isUnusualLength: true,
+    });
   });
 
   it.each(["abc", "123", "+", "0000", "1234567890123456"])("does not accept %j", (input) => {
@@ -165,7 +215,10 @@ describe("getFormContent", () => {
 
   it("finds a Wi-Fi password that cannot work", () => {
     const form = { ...EMPTY_FORM, wifiName: "Cafe" };
-    expect(read("WIFI", form)).toEqual({ status: "invalid", problem: "wifi-password-missing" });
+    expect(read("WIFI", form)).toEqual({
+      status: "invalid",
+      problem: "wifi-password-missing",
+    });
     expect(read("WIFI", { ...form, wifiPassword: "1234567" })).toEqual({
       status: "invalid",
       problem: "wifi-password-short",
@@ -173,6 +226,54 @@ describe("getFormContent", () => {
     expect(read("WIFI", { ...form, wifiPassword: "12345", wifiSecurity: "WEP" })).toBe(
       "WIFI:T:WEP;S:Cafe;P:12345;;",
     );
+  });
+
+  it("writes the Arabic digits of a Wi-Fi password as the network has them", () => {
+    const form = { ...EMPTY_FORM, wifiName: "Cafe", wifiPassword: "قهوة" };
+    expect(read("WIFI", { ...form, wifiPassword: "coffee١٢٣۴" })).toBe(
+      "WIFI:T:WPA;S:Cafe;P:coffee1234;;",
+    );
+    // The page tells the user about this change.
+    expect(readWifiPassword("coffee١٢٣")).toEqual({
+      password: "coffee123",
+      hasNewDigits: true,
+    });
+    expect(readWifiPassword("coffee123").hasNewDigits).toBe(false);
+  });
+
+  it.each(["قهوةالصباح", "coffee–123", "coffeeé123"])(
+    "refuses the Wi-Fi password %s, which no network can have",
+    (wifiPassword) => {
+      expect(read("WIFI", { ...EMPTY_FORM, wifiName: "Cafe", wifiPassword })).toEqual({
+        status: "invalid",
+        problem: "wifi-password-letters",
+      });
+    },
+  );
+
+  it("removes hidden direction marks at the ends of the Wi-Fi fields, and no spaces", () => {
+    const wifiName = `${RLM}مقهى الورد${RLM}`;
+    expect(read("WIFI", { ...EMPTY_FORM, wifiName, wifiPassword: ` coffee123${RLM}` })).toBe(
+      "WIFI:T:WPA;S:مقهى الورد;P: coffee123;;",
+    );
+    expect(trimDirectionMarks(`a${RLM}b ${RLM}`)).toBe(`a${RLM}b `);
+  });
+
+  it("asks for the country code of a number from another country", () => {
+    const form = { ...EMPTY_FORM, phone: "05321234567", phoneCountry: OTHER_COUNTRY };
+    expect(read("WHATSAPP", form)).toEqual({
+      status: "invalid",
+      problem: "phone-without-country-code",
+    });
+  });
+
+  it("refuses a short link of this site only for an editable code", () => {
+    const form = { ...EMPTY_FORM, link: "https://qr-anvil.com/r/abc12345" };
+    expect(getFormContent("URL", form)).toMatchObject({ status: "ok" });
+    expect(getFormContent("URL", form, true)).toEqual({
+      status: "invalid",
+      problem: "own-short-link",
+    });
   });
 
   it("does not accept content that the API refuses", () => {
@@ -207,7 +308,47 @@ describe("colors", () => {
   });
 });
 
+describe("readNewAddress", () => {
+  it("gives the address of a link", () => {
+    expect(readNewAddress("example.com/قلم")).toEqual({
+      address: "https://example.com/%D9%82%D9%84%D9%85",
+    });
+  });
+
+  it("accepts the address of a WhatsApp code with a long Arabic message", () => {
+    const address = `https://wa.me/966501234567?text=${encodeURIComponent("م".repeat(840))}`;
+    expect(address.length).toBeGreaterThan(MAX_CONTENT_LENGTH);
+    expect(readNewAddress(address)).toEqual({ address });
+  });
+
+  it.each(["", "قائمة الطعام", `x.com/${"a".repeat(MAX_DESTINATION_LENGTH)}`])(
+    "tells what is wrong",
+    (input) => {
+      expect(readNewAddress(input)).toEqual({
+        error: expect.stringMatching(/^[\u0600-\u06ff]/),
+      });
+    },
+  );
+
+  it("refuses a short link of this site", () => {
+    expect(readNewAddress("https://qr-anvil.com/r/abc12345")).toEqual({
+      error: FORM_PROBLEM_TEXT["own-short-link"],
+    });
+  });
+});
+
 describe("problem texts", () => {
+  it.each([
+    ["phone-invalid", DEFAULT_PHONE_COUNTRY],
+    ["phone-without-country-code", OTHER_COUNTRY],
+  ] as const)("gives an example that the field accepts: %s", (problem, country) => {
+    const example = /[+\d]+/.exec(FORM_PROBLEM_TEXT[problem])?.[0] ?? "";
+    expect(parsePhone(country, example)).toMatchObject({
+      status: "ok",
+      isUnusualLength: false,
+    });
+  });
+
   it.each([...Object.values(FORM_PROBLEM_TEXT), ...Object.values(COLOR_PROBLEM_TEXT)])(
     "is Arabic: %s",
     (text) => {

@@ -6,6 +6,15 @@ export function removeDirectionMarks(value: string): string {
   return value.replace(DIRECTION_MARKS, "");
 }
 
+/** The same for the ends only, for a value that must stay as the user wrote it. */
+export function trimDirectionMarks(value: string): string {
+  const edges = new RegExp(
+    `^(?:\\s|${DIRECTION_MARKS.source})+|(?:\\s|${DIRECTION_MARKS.source})+$`,
+    "g",
+  );
+  return value.replace(edges, removeDirectionMarks);
+}
+
 /** Arabic keyboards type ٠-٩, and Persian and Urdu keyboards type ۰-۹. */
 export function toLatinDigits(value: string): string {
   return value
