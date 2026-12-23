@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import { SITE_URL } from "@/lib/constants";
 import { GUIDE_SLUGS } from "@/lib/guide-content";
 import { QR_TYPE_SLUGS } from "@/lib/qr-type-content";
 
 const STATIC_PATHS = [
   "/",
+  "/ar",
   "/qr-types",
   "/guides",
   "/qr-code-scanner",
@@ -26,7 +29,7 @@ describe("sitemap", () => {
       ...GUIDE_SLUGS.map((slug) => `/guides/${slug}`),
     ];
 
-    expect(paths).toHaveLength(23);
+    expect(paths).toHaveLength(24);
     expect(new Set(paths).size).toBe(paths.length);
     expect(paths.sort()).toEqual(expectedPaths.sort());
   });
@@ -36,6 +39,10 @@ describe("sitemap", () => {
       const path = new URL(url).pathname;
       if (path === "/qr-code-scanner") {
         expect(new Date(lastModified as string | Date).toISOString()).toBe("2026-12-09T00:00:00.000Z");
+        continue;
+      }
+      if (path === "/ar") {
+        expect(new Date(lastModified as string | Date).toISOString()).toBe("2026-12-23T00:00:00.000Z");
         continue;
       }
       const guideDates: Record<string, string> = {
@@ -49,6 +56,29 @@ describe("sitemap", () => {
         : "2026-09-14T00:00:00.000Z";
 
       expect(new Date(lastModified as string | Date).toISOString()).toBe(expectedDate);
+    }
+  });
+
+  it("connects the English and the Arabic home page in both directions", () => {
+    const languages = {
+      ar: `${SITE_URL}/ar`,
+      en: SITE_URL,
+      "x-default": SITE_URL,
+    };
+    const entries = sitemap().filter(({ alternates }) => alternates);
+    expect(entries.map(({ url }) => url)).toEqual([SITE_URL, `${SITE_URL}/ar`]);
+    for (const { alternates } of entries) expect(alternates).toEqual({ languages });
+  });
+
+  it("does not list a page that robots.txt closes", () => {
+    const { rules } = robots();
+    const closed = [rules].flat().flatMap(({ disallow }) => disallow ?? []);
+    expect(closed).toEqual(
+      expect.arrayContaining(["/ar/dashboard", "/ar/sign-in", "/ar/sign-up"]),
+    );
+    for (const { url } of sitemap()) {
+      const { pathname } = new URL(url);
+      expect(closed.filter((path) => pathname.startsWith(path))).toEqual([]);
     }
   });
 });
