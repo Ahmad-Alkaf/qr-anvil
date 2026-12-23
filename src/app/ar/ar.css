@@ -1,0 +1,9 @@
+/* The stylesheet of the Arabic pages. It must not import globals.css, which
+   leaves out the classes of these pages. */
+@import "tailwindcss";
+@import "../theme.css";
+
+@theme inline {
+  /* Latin letters and digits from Outfit, Arabic letters from Rubik. */
+  --font-sans: var(--font-outfit), var(--font-rubik), system-ui, sans-serif;
+}

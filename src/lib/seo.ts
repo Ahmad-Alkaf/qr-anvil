@@ -179,18 +179,23 @@ export function breadcrumbJsonLd(items: BreadcrumbItem[]) {
   };
 }
 
-export function howToJsonLd(name: string, steps: string[], description?: string) {
+export function howToJsonLd(
+  name: string,
+  steps: string[],
+  description?: string,
+  labels = { step: "Step", tool: `${SITE_NAME} QR code generator` },
+) {
   return {
     "@type": "HowTo",
     name,
     description,
     totalTime: "PT1M",
     estimatedCost: { "@type": "MonetaryAmount", currency: "USD", value: "0" },
-    tool: { "@type": "HowToTool", name: `${SITE_NAME} QR code generator` },
+    tool: { "@type": "HowToTool", name: labels.tool },
     step: steps.map((text, index) => ({
       "@type": "HowToStep",
       position: index + 1,
-      name: `Step ${index + 1}`,
+      name: `${labels.step} ${index + 1}`,
       text,
     })),
   };
@@ -203,6 +208,7 @@ export function webPageJsonLd(opts: {
   type?: "WebPage" | "AboutPage" | "CollectionPage" | "ContactPage";
   /** Defaults to CONTENT_LAST_MODIFIED. */
   dateModified?: Date;
+  inLanguage?: "en" | "ar";
 }) {
   return {
     "@type": opts.type ?? "WebPage",
@@ -210,7 +216,7 @@ export function webPageJsonLd(opts: {
     url: `${SITE_URL}${opts.path}`,
     name: opts.name,
     description: opts.description,
-    inLanguage: "en",
+    inLanguage: opts.inLanguage ?? "en",
     isPartOf: { "@id": WEBSITE_ID },
     about: { "@id": APP_ID },
     dateModified: (opts.dateModified ?? CONTENT_LAST_MODIFIED).toISOString(),
