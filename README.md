@@ -17,6 +17,7 @@ If QR Anvil is useful to you, please star the repository. It helps other people 
 - **Direct codes:** the content is in the image. The browser makes it, and the server does not store it unless you sign in.
 - **Tracked codes** (free account): the code opens a short redirect link, so you can change the destination after you print it and see scan counts by country, city, device, operating system, browser, and time. Stored scan IPs are truncated.
 - **Downloads:** PNG, SVG, and PDF, all made in the browser. SVG and PDF need a free account. No watermark.
+- **Arabic:** the generator is also at [/ar](https://qr-anvil.com/ar), right to left, for links, Wi-Fi, WhatsApp, and text. There, direct codes need no account in any format.
 - **Scanner:** read a QR code with the camera or from an image at [/qr-code-scanner](https://qr-anvil.com/qr-code-scanner).
 
 ## Stack
@@ -120,7 +121,9 @@ Client IPs are read from `cf-connecting-ip`, then `x-forwarded-for`, then `x-rea
 ## Project structure
 
 - `src/app/` routes (App Router). `src/app/r/[shortCode]/route.ts` is the redirect.
+- `src/app/(en)/` English pages, `src/app/ar/` Arabic pages. Each has its own root layout.
 - `src/components/qr/` generator UI, live preview, per-type input fields.
+- `src/components/ar/` and `src/lib/ar/` Arabic generator, texts, and formats.
 - `src/lib/qr.ts` validation schema and `buildQRData()` (WIFI:, vCard, mailto:, smsto:, wa.me).
 - `src/lib/qr-export.ts` browser-side PNG/SVG/PDF rendering.
 - `src/lib/request.ts` client IP and geo header helpers.

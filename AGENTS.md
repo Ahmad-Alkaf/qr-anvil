@@ -13,6 +13,17 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 - **Download formats:** PNG/SVG generated client-side via `qr-code-styling`, PDF wraps a PNG using `pdf-lib` — all in the browser (`src/lib/qr-export.ts`).
 - **Dashboard detail page** (`/dashboard/qr-codes/[id]`) re-renders the stored QR code for download and lets the owner edit the name and, for tracked codes, the destination URL (PATCH `/api/qr/[id]`).
 
+### Arabic pages
+
+- `/ar` is the generator in Arabic (link, Wi-Fi, WhatsApp, text), with its own sign-in (`/ar/sign-in`, `/ar/sign-up`) and list of codes (`/ar/dashboard/qr-codes`). It uses the same API, database, and account as the English pages.
+- **Two root layouts:** `src/app/(en)/layout.tsx` (`lang="en"`) and `src/app/ar/layout.tsx` (`lang="ar" dir="rtl"`). A link between the two languages is a plain `<a>` (full page load). `src/app/global-not-found.tsx` is the 404 page of an unknown address (`experimental.globalNotFound`), and `src/app/ar/[...rest]` the one below `/ar`.
+- **Each root layout has its own stylesheet and fonts** (`globals.css`, `ar/ar.css`, `global-not-found.css`), and all of them use `theme.css`. Do not import `globals.css` in an Arabic file: it leaves out the classes of the Arabic pages, and Turbopack puts both languages in one stylesheet, so each page preloads the fonts of the other language. After a change, compare the `rel="preload"` font links in the served HTML of `/` and `/ar`.
+- The generator is `src/components/ar/generator/`, its logic and texts are in `src/lib/ar/`. The English generator (`src/components/qr/qr-generator.tsx`) is separate. Both use `qr-preview.tsx`, `qr-styling-options.ts`, and `qr-export.ts`. The dashboard components in `src/components/dashboard/` take their text as a prop, and `src/lib/qr-code-queries.ts` has the queries of both languages.
+- On `/ar`, a direct code needs no account for each type and format. A tracked code needs one.
+- "باركود" is the usual word for a QR code in the Gulf. A tracked code is "باركود قابل للتعديل". Dates and numbers use Latin digits (`AR_LOCALE`). Put addresses and phone numbers in `<bdi>` or `dir="ltr"`.
+- `src/lib/ar/clerk-text.ts` corrects and completes the Arabic text of `@clerk/localizations`. Keep that package at the version that `@clerk/ui` needs.
+- `public/og/ar.png` is a screenshot of `scripts/og-ar.html`, because `next/og` does not join Arabic letters.
+
 ### Deployment
 
 - Host: **Coolify** with the repository `Dockerfile` (Next.js `output: "standalone"`). The entrypoint runs `prisma migrate deploy` and then `node server.js`. Health check: `/api/health`.
@@ -34,8 +45,7 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 - Clerk handles authentication. `src/proxy.ts` runs `clerkMiddleware()` and protects no route by itself: each `/dashboard` page checks `auth()` and sends a signed-out visitor to the sign-in with a return path (`getSignInHref` in `src/lib/sign-in.ts`).
 - Users are synced to the DB via Clerk webhooks (`/api/webhooks/clerk`) using Svix verification.
 - `src/lib/auth.ts` provides `getCurrentUser()` to look up the DB user from the Clerk session.
-- Users must be logged in to use non-URL QR types (Wi-Fi, vCard, Email, SMS, WhatsApp, PDF, Plain Text).
-- Users must be logged in to download in non-PNG formats (SVG, PDF).
+- On the English pages, users must be logged in to use non-URL QR types (Wi-Fi, vCard, Email, SMS, WhatsApp, PDF, Plain Text) and to download in non-PNG formats (SVG, PDF). See "Arabic pages" for `/ar`.
 
 ### Data layer
 
@@ -52,8 +62,8 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 
 ### Styling
 
-- Tailwind CSS 4 with `@tailwindcss/postcss`. Custom CSS variables for colors (`--color-primary`, etc.) defined in `globals.css`.
-- Fonts: Outfit (sans) + Fraunces (serif), loaded via `next/font/google`.
+- Tailwind CSS 4 with `@tailwindcss/postcss`. Custom CSS variables for colors (`--color-primary`, etc.) defined in `src/app/theme.css`.
+- Fonts: Outfit (sans) + Fraunces (serif), loaded via `next/font/google`. The Arabic pages add Rubik for the Arabic letters.
 - Utility: `cn()` from `src/lib/utils.ts` (clsx + tailwind-merge).
 
 <!-- BEGIN:nextjs-agent-rules -->
