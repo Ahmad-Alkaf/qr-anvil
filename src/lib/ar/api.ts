@@ -143,6 +143,14 @@ export function saveDesign(
   return send("PATCH", `/api/qr/${encodeURIComponent(id)}`, fields, options);
 }
 
+/** The server also answers 200 when it knows no user and saves nothing, for
+ * example with a session that ended a moment ago. */
+function isSavedAnswer(answer: unknown): boolean {
+  return (
+    typeof answer === "object" && answer !== null && "saved" in answer && answer.saved === true
+  );
+}
+
 /** The longest time that a download waits for a request that it would cancel. */
 const MAX_WAIT_BEFORE_DOWNLOAD_MS = 4000;
 
@@ -168,9 +176,9 @@ export function createCodeRecorder() {
     }
     if (isSignedIn && copy?.code !== code) {
       const request = postInBackground("/api/qr/generate", code);
-      const newCopy = { code, isSaved: request.isAccepted };
+      const newCopy = { code, isSaved: request.answer.then(isSavedAnswer) };
       copy = newCopy;
-      void request.isAccepted.then((isSaved) => {
+      void newCopy.isSaved.then((isSaved) => {
         if (!isSaved && copy === newCopy) copy = null;
       });
       requests.push(request);

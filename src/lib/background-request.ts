@@ -24,8 +24,8 @@ export interface BackgroundPost {
   keepalive: boolean;
   /** Settles when the request ends. It never rejects. */
   done: Promise<void>;
-  /** True when the server accepted the request. It never rejects. */
-  isAccepted: Promise<boolean>;
+  /** The JSON body of a successful answer, or null. It never rejects. */
+  answer: Promise<unknown>;
 }
 
 /**
@@ -40,14 +40,13 @@ export function postInBackground(
   const size = new TextEncoder().encode(body).byteLength;
   const keepalive = keepaliveBytesInFlight + size <= KEEPALIVE_BUDGET_BYTES;
   if (keepalive) keepaliveBytesInFlight += size;
-  const end = (accepted: boolean) => {
+  const release = () => {
     if (keepalive) keepaliveBytesInFlight -= size;
-    return accepted;
   };
 
-  let isAccepted: Promise<boolean>;
+  let answer: Promise<unknown>;
   try {
-    isAccepted = fetcher(url, {
+    answer = fetcher(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
@@ -55,16 +54,19 @@ export function postInBackground(
     }).then(
       // The browser frees the keepalive bytes only after the response body
       // is read, so the counter does the same. The answers are small.
-      (response) => {
-        const endResponse = () => end(response.ok);
-        return response.arrayBuffer().then(endResponse, endResponse);
-      },
-      () => end(false)
-    );
+      (response) => response.text().finally(release).then((body) =>
+        response.ok ? JSON.parse(body) : null
+      ),
+      (error) => {
+        release();
+        throw error;
+      }
+    ).catch(() => null);
   } catch {
-    isAccepted = Promise.resolve(end(false));
+    release();
+    answer = Promise.resolve(null);
   }
-  return { keepalive, done: isAccepted.then(() => undefined), isAccepted };
+  return { keepalive, done: answer.then(() => undefined), answer };
 }
 
 /**

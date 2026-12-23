@@ -243,6 +243,7 @@ describe("requests of the Arabic generator", () => {
 
   describe("createCodeRecorder", () => {
     const urls = () => requests().map(({ url }) => url);
+    const saved = () => answer(200, { saved: true, id: "code-1" });
 
     it("counts a normal code without its content, and saves it only with an account", async () => {
       fetchMock.mockImplementation(() => answer(200));
@@ -251,13 +252,14 @@ describe("requests of the Arabic generator", () => {
       expect(requests()).toEqual([{ url: "/api/qr/track", body: { type: "URL" } }]);
 
       fetchMock.mockClear();
+      fetchMock.mockImplementation(saved);
       const other = { ...payload, content: "https://example.com/other" };
       await expect((await record(other, true)).isSaved).resolves.toBe(true);
       expect(urls()).toEqual(["/api/qr/track", "/api/qr/generate"]);
     });
 
     it("does not count or save another format of the same code", async () => {
-      fetchMock.mockImplementation(() => answer(200));
+      fetchMock.mockImplementation(saved);
       const record = createCodeRecorder();
       await (
         await record(payload, true)
@@ -270,6 +272,7 @@ describe("requests of the Arabic generator", () => {
     it.each([
       ["an error of the server", () => answer(500)],
       ["no connection", () => Promise.reject(new TypeError("Failed to fetch"))],
+      ["an answer without a session", () => answer(200, { saved: false })],
     ])(
       "tells that the copy is not saved after %s, and tries again",
       async (_name, failure) => {
@@ -280,7 +283,7 @@ describe("requests of the Arabic generator", () => {
         await expect((await record(payload, true)).isSaved).resolves.toBe(false);
 
         fetchMock.mockClear();
-        fetchMock.mockImplementation(() => answer(200));
+        fetchMock.mockImplementation(saved);
         await expect((await record(payload, true)).isSaved).resolves.toBe(true);
         expect(urls()).toEqual(["/api/qr/generate"]);
       },
