@@ -13,6 +13,7 @@ import {
 import {
   applySmoothLogoSize,
   getLogoOptions,
+  toQRByteString,
   withTimeout,
 } from "./qr-styling-options";
 
@@ -46,7 +47,7 @@ export async function renderQRBlob(options: RenderOptions): Promise<Blob> {
     width: size,
     height: size,
     type: "svg",
-    data: options.data,
+    data: toQRByteString(options.data),
     margin: qrMargin,
     dotsOptions: { color: options.fgColor, type: options.dotType },
     cornersSquareOptions: { color: options.fgColor, type: options.cornerSquareType },
