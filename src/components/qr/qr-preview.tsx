@@ -13,6 +13,7 @@ import {
   applySmoothLogoSize,
   getLogoOptions,
   getRenderErrorMessage,
+  toQRByteString,
   withTimeout,
 } from "@/lib/qr-styling-options";
 import { beginPreviewFade } from "@/lib/qr-preview-transition";
@@ -97,7 +98,7 @@ export function QRPreview({
           width: size,
           height: size,
           type: "svg",
-          data: value,
+          data: toQRByteString(value),
           margin: 4,
           dotsOptions: { color: fgColor, type: dotType },
           cornersSquareOptions: { color: fgColor, type: cornerSquareType },
