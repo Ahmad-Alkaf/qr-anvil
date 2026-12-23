@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker image (Coolify).
   output: "standalone",
   poweredByHeader: false,
+  // The site has two root layouts (English and Arabic), so there is no single
+  // layout for the 404 page of an unknown address: `global-not-found.tsx`.
+  experimental: { globalNotFound: true },
   images: {
     formats: ["image/webp", "image/avif"],
     remotePatterns: [{ protocol: "https", hostname: "img.clerk.com" }],

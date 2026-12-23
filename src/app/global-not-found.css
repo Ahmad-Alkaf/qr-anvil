@@ -1,0 +1,3 @@
+/* The same styles in a file of its own. If the 404 page shares globals.css,
+   its fonts go into the stylesheet of the other pages. */
+@import "./globals.css";

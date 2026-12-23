@@ -30,6 +30,21 @@ const OG_IMAGE = {
 };
 
 /**
+ * The images of the home page and of each page without its own Open Graph
+ * object. The layout names them, because the image routes are in the folder
+ * above it. The query is part of the address that social networks already
+ * keep in their preview cache, so do not change it without a new image.
+ */
+export const HOME_OG_IMAGE = {
+  ...OG_IMAGE,
+  url: "/opengraph-image?d130f721eda98b72",
+};
+export const HOME_TWITTER_IMAGE = {
+  ...OG_IMAGE,
+  url: "/twitter-image?8767d54112ac4d39",
+};
+
+/**
  * Open Graph and Twitter metadata for a page that has its own title.
  *
  * Next.js merges metadata objects shallowly: a page `openGraph` or `twitter`
