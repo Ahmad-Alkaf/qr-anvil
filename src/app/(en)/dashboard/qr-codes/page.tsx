@@ -1,28 +1,16 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { ExternalLink, BarChart3, Zap, Eye } from "lucide-react";
-import { DeleteQRButton } from "./delete-button";
+import { DeleteQRButton } from "@/components/dashboard/delete-button";
+import { getUserQRCodes } from "@/lib/qr-code-queries";
 import { getSignInHref } from "@/lib/sign-in";
 
 export default async function QRCodesPage() {
   const { userId } = await auth();
   if (!userId) redirect(getSignInHref("/dashboard/qr-codes"));
 
-  const user = await prisma.user.findUnique({
-    where: { clerkId: userId },
-  });
-
-  const qrCodes = user
-    ? await prisma.qRCode.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: "desc" },
-        include: {
-          _count: { select: { scans: true } },
-        },
-      })
-    : [];
+  const qrCodes = await getUserQRCodes(userId);
 
   return (
     <div>

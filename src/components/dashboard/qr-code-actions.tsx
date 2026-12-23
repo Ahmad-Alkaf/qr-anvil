@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Loader2, Save, AlertCircle, CheckCircle2 } from "lucide-react";
-import { QRPreview } from "@/components/qr/qr-preview";
+import { QRPreview, type QRPreviewText } from "@/components/qr/qr-preview";
 import { MAX_DESTINATION_LENGTH, type QRStyle } from "@/lib/qr";
 import {
   renderQRBlob,
@@ -11,9 +11,50 @@ import {
   type DownloadFormat,
   type ErrorCorrection,
 } from "@/lib/qr-export";
-import { getRenderErrorMessage } from "@/lib/qr-styling-options";
+import {
+  getRenderErrorMessage,
+  type RenderErrorContext,
+} from "@/lib/qr-styling-options";
 
-interface QRCodeActionsProps {
+export interface QRCodeActionsText {
+  /** The English preview text when it is not set. */
+  preview?: QRPreviewText;
+  describeDownloadError: (error: unknown, context: RenderErrorContext) => string;
+  name: string;
+  namePlaceholder: (type: string) => string;
+  nameHelp: string;
+  destination: string;
+  destinationHelp: string;
+  save: string;
+  saved: string;
+  /** `status` is null when no answer came. `detail` is the English text of the API. */
+  describeSaveError: (status: number | null, detail?: string) => string;
+}
+
+const ENGLISH_TEXT: QRCodeActionsText = {
+  describeDownloadError: (error, context) =>
+    getRenderErrorMessage(error, context) ??
+    "Failed to render the QR code. Please try again.",
+  name: "Name",
+  namePlaceholder: (type) => `${type} QR Code`,
+  nameHelp: "A label for your dashboard. It is not encoded in the QR code.",
+  destination: "Destination URL",
+  destinationHelp:
+    "Change where scans go without reprinting the QR code. The change applies to the next scan.",
+  save: "Save changes",
+  saved: "Saved",
+  describeSaveError: (_status, detail) => detail || "Failed to save changes",
+};
+
+/** Replaces the address field of the browser for another language. */
+export interface AddressFormat {
+  /** Checks the typed address before it is sent. */
+  parse: (value: string) => { address: string } | { error: string };
+  /** The text in the field for a stored address. */
+  show: (address: string) => string;
+}
+
+export interface QRCodeActionsProps {
   id: string;
   type: string;
   qrData: string;
@@ -25,6 +66,8 @@ interface QRCodeActionsProps {
   errorCorrection: ErrorCorrection;
   style: QRStyle;
   logoImage: string | null;
+  text?: QRCodeActionsText;
+  addressFormat?: AddressFormat;
 }
 
 const FORMATS: { format: DownloadFormat; label: string }[] = [
@@ -34,18 +77,26 @@ const FORMATS: { format: DownloadFormat; label: string }[] = [
 ];
 
 const inputClass =
-  "w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white";
+  "w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm max-sm:text-base shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white";
 
-export function QRCodeActions(props: QRCodeActionsProps) {
+export function QRCodeActions({
+  text = ENGLISH_TEXT,
+  addressFormat,
+  ...props
+}: QRCodeActionsProps) {
   const router = useRouter();
   const [downloading, setDownloading] = useState<DownloadFormat | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const [name, setName] = useState(props.name ?? "");
-  const [destinationUrl, setDestinationUrl] = useState(props.destinationUrl ?? "");
-  // The stored address, or null when a failed save leaves it unknown.
+  const showAddress = addressFormat?.show ?? ((address: string) => address);
+  const [destinationUrl, setDestinationUrl] = useState(() =>
+    showAddress(props.destinationUrl ?? ""),
+  );
+  // The field text of the stored address, or null when a failed save leaves
+  // it unknown.
   const [savedDestination, setSavedDestination] = useState<string | null>(
-    props.destinationUrl ?? "",
+    destinationUrl,
   );
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -72,12 +123,11 @@ export function QRCodeActions(props: QRCodeActionsProps) {
       downloadBlob(blob, `qr-anvil-${props.type.toLowerCase()}.${format}`);
     } catch (renderError) {
       setDownloadError(
-        getRenderErrorMessage(renderError, {
+        text.describeDownloadError(renderError, {
           hasLogo: !!props.logoImage,
           level: props.errorCorrection,
           editable: false,
-        }) ??
-          "Failed to render the QR code. Please try again.",
+        }),
       );
     } finally {
       setDownloading(null);
@@ -86,7 +136,6 @@ export function QRCodeActions(props: QRCodeActionsProps) {
 
   async function handleSave(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setSaving(true);
     setSaveMessage(null);
 
     // Send the destination only when it changed, so a new name does not
@@ -94,7 +143,15 @@ export function QRCodeActions(props: QRCodeActionsProps) {
     const destination = destinationUrl.trim();
     const sendsDestination = !props.isDirect && destination !== savedDestination;
     const body: Record<string, string> = { name: name.trim() };
-    if (sendsDestination) body.destinationUrl = destination;
+    if (sendsDestination) {
+      const parsed = addressFormat?.parse(destination) ?? { address: destination };
+      if ("error" in parsed) {
+        setSaveMessage({ ok: false, text: parsed.error });
+        return;
+      }
+      body.destinationUrl = parsed.address;
+    }
+    setSaving(true);
 
     // The server can have stored the address when its answer is lost, so the
     // next save sends the destination again.
@@ -116,24 +173,25 @@ export function QRCodeActions(props: QRCodeActionsProps) {
           data?.details?.properties?.name?.errors?.[0];
         setSaveMessage({
           ok: false,
-          text: detail || data.error || "Failed to save changes",
+          text: text.describeSaveError(res.status, detail || data.error),
         });
         return;
       }
       if (typeof data.destinationUrl === "string") {
         // Show the stored address, but keep an edit made during the save.
-        setSavedDestination(data.destinationUrl);
+        const stored = showAddress(data.destinationUrl);
+        setSavedDestination(stored);
         setDestinationUrl((current) =>
-          current.trim() === destination ? data.destinationUrl : current,
+          current.trim() === destination ? stored : current,
         );
       } else {
         markDestinationUnknown();
       }
-      setSaveMessage({ ok: true, text: "Saved" });
+      setSaveMessage({ ok: true, text: text.saved });
       router.refresh();
     } catch {
       markDestinationUnknown();
-      setSaveMessage({ ok: false, text: "Failed to save changes" });
+      setSaveMessage({ ok: false, text: text.describeSaveError(null) });
     } finally {
       setSaving(false);
     }
@@ -157,6 +215,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
           logoMargin={props.style.logoMargin}
           logoOverscan={props.style.logoOverscan}
           editable={false}
+          text={text.preview}
         />
         <div className="flex gap-2">
           {FORMATS.map(({ format, label }) => (
@@ -165,7 +224,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
               type="button"
               onClick={() => handleDownload(format)}
               disabled={!!downloading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:border-primary hover:text-primary disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 max-sm:min-h-11 transition-colors hover:border-primary hover:text-primary disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
             >
               {downloading === format ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -186,6 +245,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
       {/* Edit form */}
       <form
         onSubmit={handleSave}
+        noValidate={!!addressFormat}
         className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900"
       >
         <div>
@@ -193,7 +253,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
             htmlFor="qr-name"
             className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300"
           >
-            Name
+            {text.name}
           </label>
           <input
             id="qr-name"
@@ -201,11 +261,11 @@ export function QRCodeActions(props: QRCodeActionsProps) {
             maxLength={255}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={`${props.type} QR Code`}
+            placeholder={text.namePlaceholder(props.type)}
             className={inputClass}
           />
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            A label for your dashboard. It is not encoded in the QR code.
+            {text.nameHelp}
           </p>
         </div>
 
@@ -215,11 +275,12 @@ export function QRCodeActions(props: QRCodeActionsProps) {
               htmlFor="qr-destination"
               className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
-              Destination URL
+              {text.destination}
             </label>
             <input
               id="qr-destination"
               type="url"
+              dir="ltr"
               required
               maxLength={MAX_DESTINATION_LENGTH}
               value={destinationUrl}
@@ -228,8 +289,7 @@ export function QRCodeActions(props: QRCodeActionsProps) {
               className={inputClass}
             />
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              Change where scans go without reprinting the QR code. The change
-              applies to the next scan.
+              {text.destinationHelp}
             </p>
           </div>
         )}
@@ -238,14 +298,14 @@ export function QRCodeActions(props: QRCodeActionsProps) {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-dark disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white max-sm:min-h-11 shadow-sm transition-colors hover:bg-primary-dark disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Save className="h-4 w-4" />
             )}
-            Save changes
+            {text.save}
           </button>
           {saveMessage && (
             <span

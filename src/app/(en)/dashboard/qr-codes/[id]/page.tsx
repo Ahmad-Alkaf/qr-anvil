@@ -1,14 +1,11 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect, notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { ArrowLeft, Globe, Smartphone, Monitor, Clock, Zap, BarChart3 } from "lucide-react";
-import { buildQRData, parseStyle } from "@/lib/qr";
+import { QRCodeActions } from "@/components/dashboard/qr-code-actions";
 import { SITE_URL } from "@/lib/constants";
-import { QRCodeActions } from "./qr-code-actions";
+import { getUserQRCode, RECENT_SCANS_LIMIT } from "@/lib/qr-code-queries";
 import { getQRCodeSignInHref } from "@/lib/sign-in";
-
-const RECENT_LIMIT = 50;
 
 export default async function QRCodeDetailPage({
   params,
@@ -19,58 +16,10 @@ export default async function QRCodeDetailPage({
   const { userId } = await auth();
   if (!userId) redirect(getQRCodeSignInHref(id));
 
-  const user = await prisma.user.findUnique({
-    where: { clerkId: userId },
-    select: { id: true },
-  });
-  if (!user) notFound();
-
-  const qrCode = await prisma.qRCode.findUnique({
-    where: { id, userId: user.id },
-    include: {
-      scans: {
-        orderBy: { scannedAt: "desc" },
-        take: RECENT_LIMIT,
-      },
-      _count: { select: { scans: true } },
-    },
-  });
-
-  if (!qrCode) notFound();
-
-  const [countries, devices, browsers] = await Promise.all([
-    prisma.scan.groupBy({
-      by: ["country"],
-      where: { qrCodeId: qrCode.id },
-      _count: { _all: true },
-      orderBy: { _count: { country: "desc" } },
-      take: 5,
-    }),
-    prisma.scan.groupBy({
-      by: ["device"],
-      where: { qrCodeId: qrCode.id },
-      _count: { _all: true },
-      orderBy: { _count: { device: "desc" } },
-    }),
-    prisma.scan.groupBy({
-      by: ["browser"],
-      where: { qrCodeId: qrCode.id },
-      _count: { _all: true },
-      orderBy: { _count: { browser: "desc" } },
-      take: 5,
-    }),
-  ]);
-
-  const totalScans = qrCode._count.scans;
-  const style = parseStyle(qrCode.style);
-  const qrData = qrCode.isDirect
-    ? buildQRData(qrCode.type, qrCode.content)
-    : `${SITE_URL}/r/${qrCode.shortCode}`;
-  const errorCorrection = (["L", "M", "Q", "H"] as const).includes(
-    qrCode.errorCorrection as "L" | "M" | "Q" | "H"
-  )
-    ? (qrCode.errorCorrection as "L" | "M" | "Q" | "H")
-    : "M";
+  const details = await getUserQRCode(userId, id);
+  if (!details) notFound();
+  const { qrCode, countries, devices, browsers, totalScans, style, qrData, errorCorrection } =
+    details;
 
   return (
     <div>
@@ -228,9 +177,9 @@ export default async function QRCodeDetailPage({
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
                   <Clock className="h-4 w-4 text-primary" />
                   Recent Scans
-                  {totalScans > RECENT_LIMIT && (
+                  {totalScans > RECENT_SCANS_LIMIT && (
                     <span className="font-normal text-gray-500 dark:text-gray-400">
-                      (last {RECENT_LIMIT})
+                      (last {RECENT_SCANS_LIMIT})
                     </span>
                   )}
                 </h3>

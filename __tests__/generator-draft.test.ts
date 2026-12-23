@@ -7,23 +7,10 @@ import {
   saveGeneratorDraft,
   takeGeneratorDraft,
 } from "@/lib/generator-draft";
+import { memoryStorage } from "./helpers/memory-storage";
 
 // A fixed time, so no test depends on the clock of the run.
 const NOW = Date.UTC(2026, 11, 7, 12, 0, 0);
-
-function memoryStorage(initial: Record<string, string> = {}) {
-  const data = new Map(Object.entries(initial));
-  return {
-    data,
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      data.set(key, value);
-    },
-    removeItem: (key: string) => {
-      data.delete(key);
-    },
-  };
-}
 
 describe("generator draft", () => {
   it("returns a saved Tracked URL draft one time, on the same page", () => {

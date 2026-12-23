@@ -15,11 +15,24 @@ import {
   getRenderErrorMessage,
   toQRByteString,
   withTimeout,
+  type RenderErrorContext,
 } from "@/lib/qr-styling-options";
 import { beginPreviewFade } from "@/lib/qr-preview-transition";
 import { cn } from "@/lib/utils";
 
 export type { QRDotType, QRCornerSquareType, QRCornerDotType };
+
+export interface QRPreviewText {
+  /** Shown when there is no content. */
+  empty: string;
+  describeError: (error: unknown, context: RenderErrorContext) => string;
+}
+
+const ENGLISH_TEXT: QRPreviewText = {
+  empty: "Enter content to generate a QR code",
+  describeError: (error, context) =>
+    getRenderErrorMessage(error, context) ?? "The QR code could not be shown.",
+};
 
 interface QRPreviewProps {
   value: string;
@@ -36,6 +49,8 @@ interface QRPreviewProps {
   logoOverscan?: number;
   /** False on pages that cannot change the content, the logo, or the level. */
   editable?: boolean;
+  /** Give the same object at each render: a new one renders the code again. */
+  text?: QRPreviewText;
 }
 
 type QRCodeStylingCtor = typeof import("qr-code-styling").default;
@@ -54,6 +69,7 @@ export function QRPreview({
   logoMargin = DEFAULT_LOGO_MARGIN,
   logoOverscan = DEFAULT_LOGO_OVERSCAN,
   editable = true,
+  text = ENGLISH_TEXT,
 }: QRPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [QRStyling, setQRStyling] = useState<QRCodeStylingCtor | null>(null);
@@ -127,11 +143,7 @@ export function QRPreview({
         if (cancelled) return;
         transition.fail();
         setFailure(
-          getRenderErrorMessage(error, {
-            hasLogo: !!logoImage,
-            level,
-            editable,
-          }) ?? "The QR code could not be shown.",
+          text.describeError(error, { hasLogo: !!logoImage, level, editable }),
         );
       });
 
@@ -139,7 +151,7 @@ export function QRPreview({
       cancelled = true;
       transition.cancel();
     };
-  }, [QRStyling, value, size, fgColor, bgColor, level, dotType, cornerSquareType, cornerDotType, logoImage, logoSize, logoMargin, logoOverscan, editable]);
+  }, [QRStyling, value, size, fgColor, bgColor, level, dotType, cornerSquareType, cornerDotType, logoImage, logoSize, logoMargin, logoOverscan, editable, text]);
 
   // Empty content shows the placeholder: forget an old failure, so it does
   // not show again with the next content before that render ends.
@@ -152,7 +164,7 @@ export function QRPreview({
         style={{ width: size, height: size }}
       >
         <p className="px-4 text-center text-sm text-gray-500 dark:text-gray-400">
-          Enter content to generate a QR code
+          {text.empty}
         </p>
       </div>
     );
