@@ -39,6 +39,7 @@ import { buildQRData, getTrackableDestination, TRACKABLE_TYPES } from "@/lib/qr"
 import { downloadBlob, renderQRBlob, type DownloadFormat } from "@/lib/qr-export";
 import { getSignInHref } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
+import { Address } from "../address";
 import { linkClass, primaryButtonClass, secondaryButtonClass } from "../styles";
 import { useAccount, type Account } from "../use-account";
 import { ContentFields, getProblemFieldId } from "./content-fields";
@@ -459,9 +460,7 @@ function CreatedSummary({ code, saveState, onStartAgain }: CreatedSummaryProps) 
       </h3>
       <p>
         يفتح الآن:{" "}
-        <bdi dir="ltr" className="wrap-anywhere text-white">
-          {toReadableAddress(code.destination)}
-        </bdi>
+        <Address address={toReadableAddress(code.destination)} className="text-white" />
       </p>
       <p>
         تجده دائمًا في «باركوداتي». من هناك تغيّر الرابط وتشاهد عدد المسحات، ولا تحتاج إلى طباعة

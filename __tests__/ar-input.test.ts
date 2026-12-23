@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getColorProblem, parseHexColor } from "@/lib/ar/colors";
 import { AR_QR_TYPES, EMPTY_FORM, getFormContent, readWifiPassword } from "@/lib/ar/form";
 import { trimDirectionMarks } from "@/lib/ar/input";
-import { parseLink, toReadableAddress } from "@/lib/ar/link";
+import { getAddressParts, parseLink, toReadableAddress } from "@/lib/ar/link";
 import { COLOR_PROBLEM_TEXT, FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
 import { readNewAddress } from "@/lib/ar/new-address";
 import {
@@ -125,6 +125,23 @@ describe("toReadableAddress", () => {
   ])("shows %s as %s", (address, readable) => {
     expect(toReadableAddress(address)).toBe(readable);
     expect(parseLink(readable)).toEqual({ status: "ok", address });
+  });
+});
+
+describe("getAddressParts", () => {
+  it("cuts an address only after its marks, and loses no character", () => {
+    const address = "https://example.com/ar/menu-of-the-day/?table=12&lang=ar";
+    expect(getAddressParts(address)).toEqual([
+      "https://",
+      "example.com/",
+      "ar/",
+      "menu-of-the-day/?",
+      "table=12&",
+      "lang=ar",
+    ]);
+    for (const text of [address, "", "?/&", "https://example.com/قلم/أحمر", "/a"]) {
+      expect(getAddressParts(text).join("")).toBe(text);
+    }
   });
 });
 

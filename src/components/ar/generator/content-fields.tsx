@@ -17,6 +17,7 @@ import {
 } from "@/lib/ar/phone";
 import { MAX_CONTENT_LENGTH } from "@/lib/qr";
 import { cn } from "@/lib/utils";
+import { Address } from "../address";
 import { inputClass, linkClass } from "../styles";
 import { Field, getFieldProps } from "./field";
 
@@ -86,9 +87,9 @@ function LinkField(props: ContentFieldsProps) {
         <button
           type="button"
           onClick={() => onChange({ link: found })}
-          className={cn(linkClass, "wrap-anywhere text-start")}
+          className={cn(linkClass, "text-start")}
         >
-          استخدم <bdi dir="ltr">{found}</bdi>
+          استخدم <Address address={found} />
         </button>
       )}
     </>
@@ -103,10 +104,7 @@ function LinkField(props: ContentFieldsProps) {
       hint={
         isChanged && (
           <>
-            سيفتح الباركود:{" "}
-            <bdi dir="ltr" className="wrap-anywhere text-gray-200">
-              {address}
-            </bdi>
+            سيفتح الباركود: <Address address={address} className="text-gray-200" />
           </>
         )
       }

@@ -82,3 +82,9 @@ export function toReadableAddress(address: string): string {
     }
   });
 }
+
+/** The parts of an address, each with the mark at its end. Browsers do not
+ * start a new line at these marks. */
+export function getAddressParts(address: string): string[] {
+  return address.match(/[^/?&]+[/?&]*|^[/?&]+/g) ?? [];
+}
