@@ -49,13 +49,9 @@ export function formatNumber(value: number): string {
   return numberFormat.format(value);
 }
 
-const dateFormat = new Intl.DateTimeFormat(AR_LOCALE, {
-  dateStyle: "long",
-  timeZone: "UTC",
-});
-
-export function formatDate(date: Date): string {
-  return dateFormat.format(date);
+/** Without a time zone it uses the one of the device. */
+export function formatDate(date: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat(AR_LOCALE, { dateStyle: "long", timeZone }).format(date);
 }
 
 const regionNames = new Intl.DisplayNames(AR_LOCALE, { type: "region" });

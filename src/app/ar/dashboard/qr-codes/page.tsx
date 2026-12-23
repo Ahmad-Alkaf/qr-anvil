@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { KindBadge } from "@/components/ar/dashboard/kind-badge";
+import { LocalDate } from "@/components/ar/dashboard/local-time";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/ar/styles";
 import { DeleteQRButton } from "@/components/dashboard/delete-button";
 import {
-  formatDate,
   formatScanCount,
   getDefaultCodeName,
   getTypeName,
@@ -88,7 +88,7 @@ export default async function ArabicCodesPage() {
                     </span>
                   )}
                   <span>{getTypeName(code.type)}</span>
-                  <span>{formatDate(code.createdAt)}</span>
+                  <LocalDate value={code.createdAt.toISOString()} />
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">

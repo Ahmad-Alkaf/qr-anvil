@@ -27,7 +27,10 @@ describe("Arabic formats", () => {
   });
 
   it("writes a date with the Gregorian calendar and Latin digits", () => {
-    expect(formatDate(new Date("2026-12-23T22:00:00Z"))).toBe("23 ديسمبر 2026");
+    const date = new Date("2026-12-23T22:00:00Z");
+    expect(formatDate(date, "UTC")).toBe("23 ديسمبر 2026");
+    // The code was made at 01:00 of the next day.
+    expect(formatDate(date, "Asia/Riyadh")).toBe("24 ديسمبر 2026");
   });
 
   it("names countries and devices", () => {

@@ -1,9 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { AR_LOCALE } from "@/lib/ar/format";
+import { AR_LOCALE, formatDate } from "@/lib/ar/format";
 
-const format = new Intl.DateTimeFormat(AR_LOCALE, {
+const timeFormat = new Intl.DateTimeFormat(AR_LOCALE, {
   day: "numeric",
   month: "long",
   year: "numeric",
@@ -13,13 +13,24 @@ const format = new Intl.DateTimeFormat(AR_LOCALE, {
 
 const subscribe = () => () => {};
 
-/** A time in the time zone of the user. The server does not know the zone, so
- * it leaves the place empty. */
-export function LocalTime({ value }: { value: string }) {
-  const isInBrowser = useSyncExternalStore(
+function useIsInBrowser(): boolean {
+  return useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
-  return <time dateTime={value}>{isInBrowser && format.format(new Date(value))}</time>;
+}
+
+/** A time in the time zone of the user. The server does not know the zone, so
+ * it leaves the place empty. */
+export function LocalTime({ value }: { value: string }) {
+  const isInBrowser = useIsInBrowser();
+  return <time dateTime={value}>{isInBrowser && timeFormat.format(new Date(value))}</time>;
+}
+
+/** A date in the time zone of the user. The server gives the UTC date, which is
+ * the same for most of the day. */
+export function LocalDate({ value }: { value: string }) {
+  const timeZone = useIsInBrowser() ? undefined : "UTC";
+  return <time dateTime={value}>{formatDate(new Date(value), timeZone)}</time>;
 }

@@ -5,9 +5,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArabicCodeEditor } from "@/components/ar/dashboard/code-editor";
 import { KindBadge } from "@/components/ar/dashboard/kind-badge";
+import { LocalDate } from "@/components/ar/dashboard/local-time";
 import { ScanReport } from "@/components/ar/dashboard/scan-report";
 import { linkClass } from "@/components/ar/styles";
-import { formatDate, formatNumber, getDefaultCodeName, getTypeName } from "@/lib/ar/format";
+import { formatNumber, getDefaultCodeName, getTypeName } from "@/lib/ar/format";
 import { AR_CODES_PATH, AR_GENERATOR_PATH, AR_SIGN_IN_PATH } from "@/lib/ar/paths";
 import { getUserQRCode } from "@/lib/qr-code-queries";
 import { getSignInHref } from "@/lib/sign-in";
@@ -41,7 +42,7 @@ export default async function ArabicCodePage({ params }: { params: Promise<{ id:
       <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-300">
         <KindBadge isEditable={!qrCode.isDirect} />
         <span>{getTypeName(qrCode.type)}</span>
-        <span>{formatDate(qrCode.createdAt)}</span>
+        <LocalDate value={qrCode.createdAt.toISOString()} />
         {!qrCode.isDirect && (
           <span>
             الرابط القصير:{" "}
