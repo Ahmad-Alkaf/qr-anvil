@@ -1,23 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
+  createCodeRecorder,
   createEditableCode,
   getChangedFields,
   getVisualPayload,
-  recordNormalCode,
   type GeneratePayload,
   type Reservation,
 } from "@/lib/ar/api";
+import { DesignSaver } from "@/lib/ar/design-saver";
 import {
   AR_DRAFT_KEY,
   AR_DRAFT_MAX_AGE_MS,
   DEFAULT_DESIGN,
   EMPTY_WORK,
-  readDraft,
   saveDraft,
+  takeDraft,
+  withLogo,
   type GeneratorWork,
 } from "@/lib/ar/draft";
-import { qrGenerateSchema } from "@/lib/qr";
+import { qrGenerateSchema, qrPatchSchema } from "@/lib/qr";
 import { memoryStorage } from "./helpers/memory-storage";
 
 // A fixed time, so no test depends on the clock of the run.
@@ -27,46 +29,82 @@ const LOGO = "data:image/png;base64,iVBORw0KGgo=";
 const WORK: GeneratorWork = {
   type: "URL",
   isEditable: true,
-  form: { ...EMPTY_WORK.form, link: "example.com/menu", wifiPassword: "coffee123" },
+  form: { ...EMPTY_WORK.form, link: "example.com/menu", phone: "0501234567" },
   design: { ...DEFAULT_DESIGN, foreground: "#1e3a8a", errorCorrection: "H" },
   logo: { name: "شعار.png", image: LOGO },
 };
 
 describe("draft of the Arabic generator", () => {
-  it("gives all the work back after the sign-in", () => {
+  it("gives the work back one time after the sign-in", () => {
     const storage = memoryStorage();
-    saveDraft(storage, WORK, NOW);
-    expect(readDraft(storage, NOW + 5 * 60_000)).toEqual(WORK);
+    saveDraft(storage, WORK, null, NOW);
+    expect(takeDraft(storage, "user-1", NOW + 5 * 60_000)).toEqual(WORK);
+    expect(takeDraft(storage, "user-1", NOW + 5 * 60_000)).toBeNull();
+  });
+
+  it("does not show the work of a user after the sign-out, or to another user", () => {
+    for (const nextUser of [null, "user-2"]) {
+      const storage = memoryStorage();
+      saveDraft(storage, WORK, "user-1", NOW);
+      expect(takeDraft(storage, nextUser, NOW)).toBeNull();
+      expect(storage.data.size).toBe(0);
+    }
+  });
+
+  it("gives the work back to the same user, when that user is known", () => {
+    const storage = memoryStorage();
+    saveDraft(storage, WORK, "user-1", NOW);
+    expect(takeDraft(storage, undefined, NOW)).toBe("wait");
+    expect(takeDraft(storage, "user-1", NOW)).toEqual(WORK);
+  });
+
+  it("never stores the Wi-Fi network and its password", () => {
+    const storage = memoryStorage();
+    const form = {
+      ...WORK.form,
+      wifiName: "Coffee House",
+      wifiPassword: "secret-pass",
+      wifiHidden: true,
+    };
+    saveDraft(storage, { ...WORK, type: "WIFI", isEditable: false, form }, null, NOW);
+    expect([...storage.data.values()].join()).not.toMatch(/Coffee House|secret-pass/);
+    expect(takeDraft(storage, null, NOW)).toEqual({
+      ...WORK,
+      type: "WIFI",
+      isEditable: false,
+    });
   });
 
   it("forgets the work after its time", () => {
     const storage = memoryStorage();
-    saveDraft(storage, WORK, NOW);
-    expect(readDraft(storage, NOW + AR_DRAFT_MAX_AGE_MS)).toEqual(WORK);
-    expect(readDraft(storage, NOW + AR_DRAFT_MAX_AGE_MS + 1)).toBeNull();
+    saveDraft(storage, WORK, null, NOW);
+    expect(takeDraft(storage, null, NOW + AR_DRAFT_MAX_AGE_MS)).toEqual(WORK);
+    saveDraft(storage, WORK, null, NOW);
+    expect(takeDraft(storage, null, NOW + AR_DRAFT_MAX_AGE_MS + 1)).toBeNull();
   });
 
   it("removes an old draft when the user removed the work", () => {
     const storage = memoryStorage();
-    saveDraft(storage, WORK, NOW);
-    saveDraft(storage, EMPTY_WORK, NOW);
+    saveDraft(storage, WORK, null, NOW);
+    saveDraft(storage, EMPTY_WORK, null, NOW);
     expect(storage.data.size).toBe(0);
   });
 
   it.each([
     ["no draft", undefined],
     ["text", "text"],
-    ["an older format", JSON.stringify({ savedAt: NOW, work: { type: "URL" } })],
+    ["an older format", JSON.stringify({ savedAt: NOW, work: WORK })],
     [
       "a logo from another site",
       JSON.stringify({
         savedAt: NOW,
+        owner: null,
         work: { ...WORK, logo: { name: "x", image: "https://example.com/x.png" } },
       }),
     ],
   ])("ignores %s", (_name, value) => {
     const storage = memoryStorage(value === undefined ? {} : { [AR_DRAFT_KEY]: value });
-    expect(readDraft(storage, NOW)).toBeNull();
+    expect(takeDraft(storage, null, NOW)).toBeNull();
   });
 
   it("works without storage", () => {
@@ -74,8 +112,25 @@ describe("draft of the Arabic generator", () => {
       throw new Error("blocked");
     };
     const storage = { getItem: blocked, setItem: blocked, removeItem: blocked };
-    expect(() => saveDraft(storage, WORK, NOW)).not.toThrow();
-    expect(readDraft(storage, NOW)).toBeNull();
+    expect(() => saveDraft(storage, WORK, null, NOW)).not.toThrow();
+    expect(takeDraft(storage, null, NOW)).toBeNull();
+  });
+});
+
+describe("withLogo", () => {
+  it("changes only the logo and the error correction level", () => {
+    const logo = { name: "new.png", image: LOGO };
+    const before = {
+      ...WORK,
+      logo: null,
+      design: { ...WORK.design, dotType: "dots" as const },
+    };
+    const after = withLogo(
+      { ...before, design: { ...before.design, errorCorrection: "M" } },
+      logo,
+    );
+    expect(after).toEqual({ ...before, logo });
+    expect(withLogo(after, null).design).toEqual({ ...before.design, errorCorrection: "M" });
   });
 });
 
@@ -134,6 +189,7 @@ describe("requests of the Arabic generator", () => {
     await expect(create()).resolves.toEqual({
       id: "code-1",
       shortLink: "https://qr-anvil.com/r/abc",
+      hasSentDesign: true,
     });
     expect(requests()).toEqual([
       { url: "/api/qr/reservations", body: { type: "URL", content: payload.content } },
@@ -148,7 +204,8 @@ describe("requests of the Arabic generator", () => {
     await expect(create()).rejects.toMatchObject({ status: null });
 
     fetchMock.mockReturnValueOnce(codeAnswer());
-    await expect(create()).resolves.toMatchObject({ id: "code-1" });
+    // The code can have the design of the first try.
+    await expect(create()).resolves.toMatchObject({ id: "code-1", hasSentDesign: false });
     expect(requests().map(({ url }) => url)).toEqual([
       "/api/qr/reservations",
       "/api/qr/reservations/res-1/activate",
@@ -162,7 +219,7 @@ describe("requests of the Arabic generator", () => {
       .mockReturnValueOnce(answer(404))
       .mockReturnValueOnce(reservationAnswer("res-2"))
       .mockReturnValueOnce(codeAnswer());
-    await expect(create()).resolves.toMatchObject({ id: "code-1" });
+    await expect(create()).resolves.toMatchObject({ id: "code-1", hasSentDesign: true });
     expect(kept?.id).toBe("res-2");
   });
 
@@ -184,13 +241,124 @@ describe("requests of the Arabic generator", () => {
     expect(error).toMatchObject({ status: 401 });
   });
 
-  it("counts a normal code without its content, and saves it only with an account", async () => {
-    fetchMock.mockImplementation(() => answer(200));
-    await recordNormalCode(payload, false);
-    expect(requests()).toEqual([{ url: "/api/qr/track", body: { type: "URL" } }]);
+  describe("createCodeRecorder", () => {
+    const urls = () => requests().map(({ url }) => url);
 
-    fetchMock.mockClear();
-    await recordNormalCode(payload, true);
-    expect(requests().map(({ url }) => url)).toEqual(["/api/qr/track", "/api/qr/generate"]);
+    it("counts a normal code without its content, and saves it only with an account", async () => {
+      fetchMock.mockImplementation(() => answer(200));
+      const record = createCodeRecorder();
+      expect((await record(payload, false)).isSaved).toBeUndefined();
+      expect(requests()).toEqual([{ url: "/api/qr/track", body: { type: "URL" } }]);
+
+      fetchMock.mockClear();
+      const other = { ...payload, content: "https://example.com/other" };
+      await expect((await record(other, true)).isSaved).resolves.toBe(true);
+      expect(urls()).toEqual(["/api/qr/track", "/api/qr/generate"]);
+    });
+
+    it("does not count or save another format of the same code", async () => {
+      fetchMock.mockImplementation(() => answer(200));
+      const record = createCodeRecorder();
+      await (
+        await record(payload, true)
+      ).isSaved;
+      fetchMock.mockClear();
+      await expect((await record(payload, true)).isSaved).resolves.toBe(true);
+      expect(urls()).toEqual([]);
+    });
+
+    it.each([
+      ["an error of the server", () => answer(500)],
+      ["no connection", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ])(
+      "tells that the copy is not saved after %s, and tries again",
+      async (_name, failure) => {
+        fetchMock.mockImplementation((url) =>
+          url === "/api/qr/generate" ? failure() : answer(200),
+        );
+        const record = createCodeRecorder();
+        await expect((await record(payload, true)).isSaved).resolves.toBe(false);
+
+        fetchMock.mockClear();
+        fetchMock.mockImplementation(() => answer(200));
+        await expect((await record(payload, true)).isSaved).resolves.toBe(true);
+        expect(urls()).toEqual(["/api/qr/generate"]);
+      },
+    );
+  });
+
+  describe("DesignSaver", () => {
+    const before = getVisualPayload(WORK.design, WORK.logo);
+    const dots = getVisualPayload({ ...WORK.design, dotType: "dots" }, WORK.logo);
+    const red = getVisualPayload({ ...WORK.design, foreground: "#7f1d1d" }, WORK.logo);
+    const bodies = () => requests().map(({ body }) => body);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      fetchMock.mockImplementation(() => answer(200));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("saves the changed fields a short time after the last change", async () => {
+      const saver = new DesignSaver("code-1", before, before);
+      saver.setDesign(dots);
+      saver.setDesign(red);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(bodies()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(requests()).toEqual([
+        { url: "/api/qr/code-1", body: { foregroundColor: "#7f1d1d" } },
+      ]);
+      expect(saver.hasChanges()).toBe(false);
+    });
+
+    it("saves the full design when the stored one is not known", async () => {
+      const saver = new DesignSaver("code-1", red, null);
+      saver.setDesign(red);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(bodies()).toEqual([red]);
+      expect(qrPatchSchema.safeParse(red).success).toBe(true);
+    });
+
+    it("does not lose a change when the user leaves before the delay ends", async () => {
+      const saver = new DesignSaver("code-1", before, before);
+      saver.setDesign(dots);
+      saver.leave();
+      expect(bodies()).toEqual([{ dotType: "dots" }]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(bodies()).toHaveLength(1);
+    });
+
+    it("ends `flush` after the server has the change", async () => {
+      let finish = () => {};
+      fetchMock.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(new Response("{}"));
+          }),
+      );
+      const saver = new DesignSaver("code-1", before, before);
+      saver.setDesign(dots);
+      let isDone = false;
+      const flushed = saver.flush().then(() => (isDone = true));
+      await vi.advanceTimersByTimeAsync(10);
+      expect([isDone, saver.state]).toEqual([false, "saving"]);
+      finish();
+      await flushed;
+      expect([isDone, saver.state]).toEqual([true, "saved"]);
+    });
+
+    it("tells a failed save, and sends the change again", async () => {
+      fetchMock.mockImplementationOnce(() => answer(500));
+      const saver = new DesignSaver("code-1", before, before);
+      saver.setDesign(dots);
+      await saver.flush();
+      expect(saver.state).toBe("error");
+      await saver.flush();
+      expect(saver.state).toBe("saved");
+      expect(bodies()).toEqual([{ dotType: "dots" }, { dotType: "dots" }]);
+    });
   });
 });

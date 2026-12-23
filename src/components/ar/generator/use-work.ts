@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   clearDraft,
   EMPTY_WORK,
-  readDraft,
   saveDraft,
+  takeDraft,
   type GeneratorWork,
+  type UserId,
 } from "@/lib/ar/draft";
 import { AR_QR_TYPES } from "@/lib/ar/form";
 import { getSessionStorage } from "@/lib/generator-draft";
@@ -27,31 +28,35 @@ function readEarlyInput(): Pick<GeneratorWork, "type"> & { link: string } {
 /**
  * The work of the user, kept for the way through the sign-in: it is saved
  * when the page goes away (the sign-in, a reload, or another page), and it
- * comes back when the generator shows again in the same tab.
+ * comes back when the same user shows the generator again in the same tab.
  *
  * `isSaved` is true when the work is already an editable code of the account,
  * so it must not come back as new work.
  */
-export function useWork(isSaved: boolean) {
+export function useWork(userId: UserId, isSaved: boolean) {
   const [work, setWork] = useState<GeneratorWork>(EMPTY_WORK);
-  const latest = useRef({ work, isSaved });
+  const latest = useRef({ work, userId, isSaved });
   const isRestored = useRef(false);
 
   useEffect(() => {
-    latest.current = { work, isSaved };
+    latest.current = { work, userId, isSaved };
   });
 
   // The draft is read after the first frame, so the first render is the same
-  // as the HTML of the server.
+  // as the HTML of the server. The draft of a signed-in user waits for Clerk.
   useEffect(() => {
+    if (isRestored.current) return;
     const early = readEarlyInput();
     const frame = window.requestAnimationFrame(() => {
       const storage = getSessionStorage();
-      const draft = storage && readDraft(storage);
-      isRestored.current = true;
+      const draft = storage && takeDraft(storage, userId);
+      isRestored.current = draft !== "wait";
+      // The user entered new work while the draft had to wait.
+      if (latest.current.work !== EMPTY_WORK) return;
+      const saved = draft === "wait" ? null : draft;
       if (early.link || early.type !== EMPTY_WORK.type) {
         setWork((current) => {
-          const { form, ...rest } = draft ?? current;
+          const { form, ...rest } = saved ?? current;
           return {
             ...rest,
             type: early.type,
@@ -61,32 +66,38 @@ export function useWork(isSaved: boolean) {
         });
         return;
       }
-      if (!draft) return;
-      setWork(draft);
+      if (!saved) return;
+      setWork(saved);
       if (window.location.hash === "#generator") {
         window.requestAnimationFrame(() => {
           document.getElementById("generator")?.scrollIntoView({ block: "start" });
         });
       }
     });
+    return () => window.cancelAnimationFrame(frame);
+  }, [userId]);
 
+  useEffect(() => {
     const save = () => {
       const storage = getSessionStorage();
+      if (!storage) return;
+      const { work: lastWork, userId: owner, isSaved: isCode } = latest.current;
       // Before the draft is read, the empty work must not replace it.
-      if (!storage || !isRestored.current) return;
-      if (latest.current.isSaved) clearDraft(storage);
-      else saveDraft(storage, latest.current.work);
+      if (!isRestored.current && lastWork === EMPTY_WORK) return;
+      if (isCode) clearDraft(storage);
+      else saveDraft(storage, lastWork, owner);
     };
     window.addEventListener("pagehide", save);
     return () => {
-      window.cancelAnimationFrame(frame);
       window.removeEventListener("pagehide", save);
       save();
     };
   }, []);
 
-  const changeWork = useCallback((changes: Partial<GeneratorWork>) => {
-    setWork((current) => ({ ...current, ...changes }));
+  /** Give a function, so a change that ends later (a logo) keeps the changes
+   * that the user made in that time. */
+  const changeWork = useCallback((change: (current: GeneratorWork) => GeneratorWork) => {
+    setWork(change);
   }, []);
 
   return [work, changeWork] as const;

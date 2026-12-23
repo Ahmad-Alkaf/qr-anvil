@@ -1,9 +1,10 @@
 import { getPreparedLogoSize } from "./qr-styling-options";
 
 /**
- * Prepares an uploaded logo in the browser. It does the same work as the
- * private functions in `components/qr/qr-generator.tsx`, but it gives the
- * cause of an error, so that each language can show its own text.
+ * Prepares an uploaded logo in the browser. The private functions in
+ * `components/qr/qr-generator.tsx` do a similar work. This one gives the cause
+ * of an error, so that each language can show its own text, and it never puts
+ * a large original in the files: an SVG holds the picture two times.
  */
 
 const LOGO_FILE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -11,8 +12,9 @@ const MAX_LOGO_FILE_SIZE = 5 * 1024 * 1024;
 /** Same limit as `logoUrl` in `qrGenerateSchema`. */
 export const MAX_LOGO_DATA_URL_LENGTH = 750_000;
 const MAX_PREVIEW_LOGO_SIDE = 768;
-const STORED_LOGO_SIDES = [1536, 1280, 1024, 768, 640, 512] as const;
-const STORED_LOGO_QUALITIES = [0.98, 0.94, 0.9, 0.86, 0.78, 0.7] as const;
+/** An SVG or PDF print of 10 cm shows the logo with 700 dots per inch or more. */
+const LOGO_SIDES = [1024, 768, 512] as const;
+const JPEG_QUALITIES = [0.92, 0.85, 0.75] as const;
 
 export type LogoProblem = "type" | "size" | "unreadable" | "too-detailed";
 
@@ -26,10 +28,9 @@ export class LogoError extends Error {
 export interface PreparedLogo {
   /** A small copy for the preview. */
   preview: string;
-  /** The uploaded file, for the downloads. */
-  master: string;
-  /** The copy that fits in the limit of the API. */
-  stored: string;
+  /** The picture in the files and in the account. Always a PNG or a JPEG that
+   * fits in the limit of the API: not each design program shows WebP. */
+  image: string;
 }
 
 function readAsDataUrl(blob: Blob): Promise<string> {
@@ -76,7 +77,7 @@ function drawImage(image: HTMLImageElement, maxSide: number): HTMLCanvasElement 
 
 function encodeCanvas(
   canvas: HTMLCanvasElement,
-  type: "image/png" | "image/webp",
+  type: "image/png" | "image/jpeg",
   quality?: number,
 ): Promise<string> {
   return new Promise<Blob>((resolve, reject) => {
@@ -88,15 +89,48 @@ function encodeCanvas(
   }).then(readAsDataUrl);
 }
 
-/** The largest and best copy that fits in the limit of the API. */
-async function makeStoredCopy(image: HTMLImageElement): Promise<string> {
-  for (const side of STORED_LOGO_SIDES) {
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/**
+ * False for a PNG file that ends before its last part, for example after a
+ * download that stopped. Browsers show the first lines of such a picture and
+ * give no error.
+ */
+export function isCompletePng(file: ArrayBuffer): boolean {
+  const view = new DataView(file);
+  const isPng =
+    file.byteLength > PNG_SIGNATURE.length &&
+    PNG_SIGNATURE.every((byte, index) => view.getUint8(index) === byte);
+  // A picture of another type with a wrong file name.
+  if (!isPng) return true;
+  // Each part has its length, a name of 4 letters, the data, and a checksum.
+  let position = PNG_SIGNATURE.length;
+  while (position + 12 <= file.byteLength) {
+    const end = position + 12 + view.getUint32(position);
+    if (view.getUint32(position + 4) === 0x49454e44 /* IEND */) return end <= file.byteLength;
+    position = end;
+  }
+  return false;
+}
+
+function hasTransparency(canvas: HTMLCanvasElement): boolean {
+  const context = canvas.getContext("2d");
+  if (!context) return false;
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  for (let index = 3; index < data.length; index += 4) if (data[index] < 255) return true;
+  return false;
+}
+
+/** The largest copy that fits in the limit of the API. */
+async function makeSmallCopy(image: HTMLImageElement): Promise<string> {
+  for (const side of LOGO_SIDES) {
     const canvas = drawImage(image, side);
     const png = await encodeCanvas(canvas, "image/png");
     if (png.length <= MAX_LOGO_DATA_URL_LENGTH) return png;
-    for (const quality of STORED_LOGO_QUALITIES) {
-      const webp = await encodeCanvas(canvas, "image/webp", quality);
-      if (webp.length <= MAX_LOGO_DATA_URL_LENGTH) return webp;
+    if (hasTransparency(canvas)) continue;
+    for (const quality of JPEG_QUALITIES) {
+      const jpeg = await encodeCanvas(canvas, "image/jpeg", quality);
+      if (jpeg.length <= MAX_LOGO_DATA_URL_LENGTH) return jpeg;
     }
   }
   throw new LogoError("too-detailed");
@@ -105,12 +139,13 @@ async function makeStoredCopy(image: HTMLImageElement): Promise<string> {
 export async function prepareLogo(file: File): Promise<PreparedLogo> {
   if (!LOGO_FILE_TYPES.has(file.type)) throw new LogoError("type");
   if (file.size > MAX_LOGO_FILE_SIZE) throw new LogoError("size");
+  if (!isCompletePng(await file.arrayBuffer())) throw new LogoError("unreadable");
 
-  const [image, master] = await Promise.all([loadImage(file), readAsDataUrl(file)]);
+  const [image, original] = await Promise.all([loadImage(file), readAsDataUrl(file)]);
+  const canKeepOriginal =
+    file.type !== "image/webp" && original.length <= MAX_LOGO_DATA_URL_LENGTH;
   return {
     preview: await encodeCanvas(drawImage(image, MAX_PREVIEW_LOGO_SIDE), "image/png"),
-    master,
-    stored:
-      master.length <= MAX_LOGO_DATA_URL_LENGTH ? master : await makeStoredCopy(image),
+    image: canKeepOriginal ? original : await makeSmallCopy(image),
   };
 }

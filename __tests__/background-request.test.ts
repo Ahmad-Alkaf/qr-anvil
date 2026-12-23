@@ -40,6 +40,16 @@ describe("postInBackground", () => {
     await expect(post.done).resolves.toBeUndefined();
   });
 
+  it("tells if the server accepted the request", async () => {
+    const answer = (status: number) => async () => new Response("{}", { status });
+    const offline = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await expect(postInBackground("/a", "{}", answer(201)).isAccepted).resolves.toBe(true);
+    await expect(postInBackground("/a", "{}", answer(500)).isAccepted).resolves.toBe(false);
+    await expect(postInBackground("/a", "{}", offline).isAccepted).resolves.toBe(false);
+  });
+
   it("sends a body above the budget as a normal request", async () => {
     const fetcher = okFetch();
     const atLimit = postInBackground("/a", "x".repeat(KEEPALIVE_BUDGET_BYTES), fetcher);

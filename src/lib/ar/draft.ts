@@ -16,7 +16,7 @@ import {
   qrGenerateSchema,
 } from "@/lib/qr";
 import type { getSessionStorage } from "@/lib/generator-draft";
-import { AR_QR_TYPES, EMPTY_FORM, WIFI_SECURITY_TYPES } from "./form";
+import { AR_QR_TYPES, EMPTY_FORM, type ContentForm } from "./form";
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/);
 
@@ -33,33 +33,36 @@ const designSchema = z.object({
   logoOverscan: z.number().min(LOGO_OVERSCAN_MIN).max(LOGO_OVERSCAN_MAX),
 });
 
-const workSchema = z.object({
+const logoSchema = z.object({
+  name: z.string(),
+  // The checked data: URL of the API, so a draft cannot name another image.
+  image: qrGenerateSchema.shape.logoUrl.unwrap().unwrap(),
+});
+
+/**
+ * The part of the work that a draft keeps. It has no Wi-Fi fields: a Wi-Fi
+ * code needs no sign-in, and a password must not stay in the browser.
+ */
+const savedWorkSchema = z.object({
   type: z.enum(AR_QR_TYPES),
   isEditable: z.boolean(),
   form: z.object({
     link: z.string(),
-    wifiName: z.string(),
-    wifiPassword: z.string(),
-    wifiSecurity: z.enum(WIFI_SECURITY_TYPES),
-    wifiHidden: z.boolean(),
     phoneCountry: z.string(),
     phone: z.string(),
     message: z.string(),
     text: z.string(),
   }),
   design: designSchema,
-  logo: z
-    .object({
-      name: z.string(),
-      // The checked data: URL of the API, so a draft cannot name another image.
-      image: qrGenerateSchema.shape.logoUrl.unwrap().unwrap(),
-    })
-    .nullable(),
+  logo: logoSchema.nullable(),
 });
 
 export type Design = z.infer<typeof designSchema>;
+export type Logo = z.infer<typeof logoSchema>;
 /** All that the user can enter in the generator. */
-export type GeneratorWork = z.infer<typeof workSchema>;
+export interface GeneratorWork extends z.infer<typeof savedWorkSchema> {
+  form: ContentForm;
+}
 
 export const DEFAULT_DESIGN: Design = {
   foreground: "#000000",
@@ -82,6 +85,12 @@ export const EMPTY_WORK: GeneratorWork = {
   logo: null,
 };
 
+/** The work with another logo, or without one. The logo covers a part of the
+ * code, so it needs the highest error correction level. */
+export function withLogo(work: GeneratorWork, logo: Logo | null): GeneratorWork {
+  return { ...work, logo, design: { ...work.design, errorCorrection: logo ? "H" : "M" } };
+}
+
 /**
  * The sign-in leaves the page, so the generator keeps its work in
  * sessionStorage: the browser deletes it when the user closes the tab. The
@@ -92,18 +101,37 @@ export const AR_DRAFT_MAX_AGE_MS = 30 * 60 * 1000;
 /** The device clock can move back a little during the sign-in. */
 const CLOCK_TOLERANCE_MS = 60_000;
 
-const draftSchema = z.object({ savedAt: z.number(), work: workSchema });
+/** The Clerk ID of the user, null when nobody is signed in, and undefined
+ * until Clerk answers. */
+export type UserId = string | null | undefined;
+
+const draftSchema = z.object({
+  savedAt: z.number(),
+  /** The signed-in user who made the work, or null. */
+  owner: z.string().nullable(),
+  work: savedWorkSchema,
+});
 
 type DraftStorage = NonNullable<ReturnType<typeof getSessionStorage>>;
 
-export function saveDraft(storage: DraftStorage, work: GeneratorWork, now = Date.now()) {
+export function saveDraft(
+  storage: DraftStorage,
+  work: GeneratorWork,
+  userId: UserId,
+  now = Date.now(),
+) {
+  // Keeps only the fields of the schema.
+  const saved = savedWorkSchema.safeParse(work).data;
   // Nothing to keep. An older draft goes away too: the user removed the work.
-  if (JSON.stringify(work) === JSON.stringify(EMPTY_WORK)) {
+  if (!saved || JSON.stringify(saved) === JSON.stringify(savedWorkSchema.parse(EMPTY_WORK))) {
     clearDraft(storage);
     return;
   }
   try {
-    storage.setItem(AR_DRAFT_KEY, JSON.stringify({ savedAt: now, work }));
+    storage.setItem(
+      AR_DRAFT_KEY,
+      JSON.stringify({ savedAt: now, owner: userId ?? null, work: saved }),
+    );
   } catch {
     // Without storage the sign-in still works; the user enters the work again.
   }
@@ -117,14 +145,34 @@ export function clearDraft(storage: DraftStorage) {
   }
 }
 
-/** Null when there is no draft, or when it is too old or not valid. */
-export function readDraft(storage: DraftStorage, now = Date.now()): GeneratorWork | null {
+/**
+ * Reads and removes the draft, so it comes back only one time. Null when there
+ * is no draft, or when it is too old or not valid. The work of a signed-in
+ * user comes back only for the same user, so it also goes away after a
+ * sign-out. "wait" when that user is not known yet: then the draft stays.
+ */
+export function takeDraft(
+  storage: DraftStorage,
+  userId: UserId,
+  now = Date.now(),
+): GeneratorWork | "wait" | null {
+  const draft = readDraft(storage, now);
+  if (draft?.owner && userId === undefined) return "wait";
+  clearDraft(storage);
+  if (!draft || (draft.owner && draft.owner !== userId)) return null;
+  const { work } = draft;
+  return {
+    ...work,
+    isEditable: work.isEditable && TRACKABLE_TYPES.has(work.type),
+    form: { ...EMPTY_FORM, ...work.form },
+  };
+}
+
+function readDraft(storage: DraftStorage, now: number) {
   try {
     const draft = draftSchema.parse(JSON.parse(storage.getItem(AR_DRAFT_KEY) ?? ""));
     const age = now - draft.savedAt;
-    if (age > AR_DRAFT_MAX_AGE_MS || age < -CLOCK_TOLERANCE_MS) return null;
-    const { work } = draft;
-    return { ...work, isEditable: work.isEditable && TRACKABLE_TYPES.has(work.type) };
+    return age > AR_DRAFT_MAX_AGE_MS || age < -CLOCK_TOLERANCE_MS ? null : draft;
   } catch {
     return null;
   }

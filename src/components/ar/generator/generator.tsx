@@ -14,37 +14,40 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   countEditableCode,
+  createCodeRecorder,
   createEditableCode,
   getBackground,
   getVisualPayload,
-  recordNormalCode,
   type EditableCode,
   type GeneratePayload,
   type Reservation,
 } from "@/lib/ar/api";
-import { EMPTY_WORK, type Design } from "@/lib/ar/draft";
+import { DesignSaver, type DesignSaveState } from "@/lib/ar/design-saver";
+import { EMPTY_WORK, withLogo, type Design, type GeneratorWork } from "@/lib/ar/draft";
 import { getFormContent, type ArQRType, type ContentForm } from "@/lib/ar/form";
 import { SAMPLE_SHORT_LINK } from "@/lib/ar/format";
 import { toReadableAddress } from "@/lib/ar/link";
 import { describeApiError, describeRenderError } from "@/lib/ar/messages";
 import { AR_CODES_PATH, AR_GENERATOR_PATH, AR_SIGN_IN_PATH } from "@/lib/ar/paths";
-import type { PreparedLogo } from "@/lib/logo-image";
+import { waitAtMost } from "@/lib/background-request";
 import { buildQRData, getTrackableDestination, TRACKABLE_TYPES } from "@/lib/qr";
 import { downloadBlob, renderQRBlob, type DownloadFormat } from "@/lib/qr-export";
 import { getSignInHref } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 import { linkClass, primaryButtonClass, secondaryButtonClass } from "../styles";
-import { useAccount } from "../use-account";
+import { useAccount, type Account } from "../use-account";
 import { ContentFields, getProblemFieldId } from "./content-fields";
 import { DesignPanel } from "./design-panel";
 import { Downloads } from "./downloads";
 import { Preview } from "./preview";
 import { RadioTiles, type RadioTile } from "./radio-tiles";
 import { useDesignSaver } from "./use-design-saver";
+import { useLogo } from "./use-logo";
 import { useWork } from "./use-work";
 
 const TYPE_TILES: readonly RadioTile<ArQRType>[] = [
@@ -69,10 +72,16 @@ const MODE_TILES: readonly RadioTile<"normal" | "editable">[] = [
   },
 ];
 
+/** A slow save must not keep the user on the page. */
+const MAX_WAIT_FOR_SAVE_MS = 4000;
+
 interface CreatedCode extends EditableCode {
   destination: string;
-  visual: ReturnType<typeof getVisualPayload>;
+  saver: DesignSaver;
 }
+
+/** The copy of a normal code in the list of a signed-in user. */
+type CopyState = "none" | "saved" | "failed";
 
 /** An error of the last action. The sign-in link shows for an ended session. */
 interface ActionError {
@@ -80,59 +89,73 @@ interface ActionError {
   needsSignIn?: boolean;
 }
 
+/** Starts again when a signed-in user signs out or changes, so the next user
+ * does not see the work. A sign-in keeps the work. */
 export function ArabicGenerator() {
   const account = useAccount();
+  const { userId } = account;
+  const [visit, setVisit] = useState({ userId, number: 0 });
+  if (userId !== undefined && userId !== visit.userId) {
+    setVisit({ userId, number: visit.userId ? visit.number + 1 : visit.number });
+  }
+  return <Generator key={visit.number} account={account} />;
+}
+
+function Generator({ account }: { account: Account }) {
   const [code, setCode] = useState<CreatedCode | null>(null);
-  const [work, changeWork] = useWork(code !== null);
+  const [work, changeWork] = useWork(account.userId, code !== null);
+  /** The work before "start again", until the user enters something new. */
+  const [removedWork, setRemovedWork] = useState<GeneratorWork | null>(null);
   const [showProblem, setShowProblem] = useState(false);
-  // The files of the uploaded logo. After a sign-in only the stored copy in
-  // `work.logo` is there.
-  const [logoFiles, setLogoFiles] = useState<PreparedLogo | null>(null);
   const [downloading, setDownloading] = useState<DownloadFormat | null>(null);
   const [isDownloaded, setIsDownloaded] = useState(false);
+  const [copyState, setCopyState] = useState<CopyState>("none");
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<ActionError | null>(null);
-  const recordedCode = useRef<string | null>(null);
+  const [recordCode] = useState(createCodeRecorder);
+  const lastDownload = useRef(0);
   const reservation = useRef<Reservation | null>(null);
 
   const { type, form, design, logo } = work;
-  const content = getFormContent(type, form);
-  const visual = getVisualPayload(design, logo);
-  const designSaver = useDesignSaver(code, visual);
   const isEditable = work.isEditable;
+  const content = getFormContent(type, form, isEditable);
+  const visual = getVisualPayload(design, logo);
+  const saveState = useDesignSaver(code?.saver ?? null, visual);
   const isEmpty = JSON.stringify(work) === JSON.stringify(EMPTY_WORK);
 
-  const changeForm = (changes: Partial<ContentForm>) => {
-    changeWork({ form: { ...form, ...changes } });
-    setShowProblem(false);
+  const change = (next: (current: GeneratorWork) => GeneratorWork) => {
+    changeWork(next);
     setError(null);
+    setRemovedWork(null);
+  };
+  const changeForm = (changes: Partial<ContentForm>) => {
+    change((current) => ({ ...current, form: { ...current.form, ...changes } }));
+    setShowProblem(false);
     setIsDownloaded(false);
   };
-  const changeDesign = (changes: Partial<Design>) => {
-    changeWork({ design: { ...design, ...changes } });
-    setError(null);
-  };
-  const changeLogo = (next: (PreparedLogo & { name: string }) | null) => {
-    setLogoFiles(next);
-    changeWork({
-      logo: next && { name: next.name, image: next.stored },
-      // The logo covers a part of the code, so it needs the highest level.
-      design: { ...design, errorCorrection: next ? "H" : "M" },
-    });
-    setError(null);
-  };
+  const changeDesign = (changes: Partial<Design>) =>
+    change((current) => ({ ...current, design: { ...current.design, ...changes } }));
+  const logoFile = useLogo((next) => change((current) => withLogo(current, next)));
   const changeType = (next: ArQRType) => {
-    changeWork({ type: next, isEditable: isEditable && TRACKABLE_TYPES.has(next) });
+    change((current) => ({
+      ...current,
+      type: next,
+      isEditable: current.isEditable && TRACKABLE_TYPES.has(next),
+    }));
     setShowProblem(false);
-    setError(null);
     setIsDownloaded(false);
   };
   const startAgain = () => {
-    changeWork(code ? { form: EMPTY_WORK.form } : EMPTY_WORK);
-    if (!code) setLogoFiles(null);
+    if (code) {
+      // The design stays for the next code.
+      change((current) => ({ ...current, form: EMPTY_WORK.form }));
+    } else {
+      change(() => EMPTY_WORK);
+      setRemovedWork(work);
+      logoFile.reset();
+    }
     setCode(null);
     setShowProblem(false);
-    setError(null);
     setIsDownloaded(false);
     reservation.current = null;
     document.getElementById("generator")?.scrollIntoView({ block: "start" });
@@ -149,13 +172,15 @@ export function ArabicGenerator() {
   };
 
   const handleDownload = async (format: DownloadFormat) => {
-    if (downloading) return;
+    if (downloading || logoFile.isPreparing) return;
     const payload = code ? null : getPayload(true);
     const data = payload ? buildQRData(payload.type, payload.content) : code?.shortLink;
     if (!data) return;
+    const download = ++lastDownload.current;
     setDownloading(format);
     setError(null);
     setIsDownloaded(false);
+    setCopyState("none");
     try {
       const blob = await renderQRBlob({
         data,
@@ -166,17 +191,15 @@ export function ArabicGenerator() {
         dotType: design.dotType,
         cornerSquareType: design.cornerSquareType,
         cornerDotType: design.cornerDotType,
-        logoImage: logoFiles?.master ?? logo?.image,
+        logoImage: logo?.image,
         logoSize: design.logoSize,
         logoMargin: design.logoMargin,
         logoOverscan: design.logoOverscan,
       });
-      // Each code counts one time: another format is not a new code.
-      const key = payload && JSON.stringify(payload);
-      if (payload && recordedCode.current !== key) {
-        recordedCode.current = key;
-        await recordNormalCode(payload, account === "signed-in");
-      }
+      const record = payload && (await recordCode(payload, isSignedIn));
+      void record?.isSaved?.then((isSaved) => {
+        if (download === lastDownload.current) setCopyState(isSaved ? "saved" : "failed");
+      });
       downloadBlob(blob, `qr-anvil-${type.toLowerCase()}.${format}`);
       setIsDownloaded(true);
     } catch (renderError) {
@@ -205,7 +228,7 @@ export function ArabicGenerator() {
       setCode({
         ...created,
         destination: getTrackableDestination(type, payload.content) ?? "",
-        visual,
+        saver: new DesignSaver(created.id, visual, created.hasSentDesign ? visual : null),
       });
       countEditableCode(type);
     } catch (createError) {
@@ -218,6 +241,7 @@ export function ArabicGenerator() {
 
   const normalData = content.status === "ok" ? buildQRData(type, content.content) : "";
   const isSample = isEditable && !code;
+  const isSignedIn = account.state === "signed-in";
   const signInHref = getSignInHref(AR_GENERATOR_PATH, AR_SIGN_IN_PATH);
 
   return (
@@ -227,9 +251,10 @@ export function ArabicGenerator() {
     >
       <div className="space-y-5">
         {code ? (
-          <CreatedSummary code={code} saver={designSaver} onStartAgain={startAgain} />
+          <CreatedSummary code={code} saveState={saveState} onStartAgain={startAgain} />
         ) : (
           <>
+            {removedWork && <UndoLine onUndo={() => change(() => removedWork)} />}
             <RadioTiles
               name="ar-type"
               legend="ماذا تريد أن تضع في الباركود؟"
@@ -254,8 +279,7 @@ export function ArabicGenerator() {
                 options={MODE_TILES}
                 value={isEditable ? "editable" : "normal"}
                 onChange={(mode) => {
-                  changeWork({ isEditable: mode === "editable" });
-                  setError(null);
+                  change((current) => ({ ...current, isEditable: mode === "editable" }));
                 }}
                 className="sm:grid-cols-2"
               />
@@ -267,8 +291,11 @@ export function ArabicGenerator() {
       <DesignPanel
         design={design}
         logo={logo}
-        onChange={changeDesign}
-        onLogoChange={changeLogo}
+        isPreparing={logoFile.isPreparing}
+        problem={logoFile.problem}
+        onDesignChange={changeDesign}
+        onChoose={logoFile.choose}
+        onRemove={logoFile.remove}
       />
 
       {/* Beside the fields on a computer. On a phone the preview comes before the
@@ -279,15 +306,19 @@ export function ArabicGenerator() {
           <Preview
             data={isSample ? SAMPLE_SHORT_LINK : (code?.shortLink ?? normalData)}
             design={design}
-            logo={logoFiles?.preview ?? logo?.image ?? null}
+            logo={logo && (logoFile.preview ?? logo.image)}
             isSample={isSample}
           />
         </div>
 
         <div className="space-y-4 max-lg:order-3">
           {!isSample ? (
-            <Downloads current={downloading} onDownload={handleDownload} />
-          ) : account === "signed-out" ? (
+            <Downloads
+              current={downloading}
+              isWaiting={logoFile.isPreparing}
+              onDownload={handleDownload}
+            />
+          ) : account.state === "signed-out" ? (
             <div>
               <Link href={signInHref} className={cn(primaryButtonClass, "w-full")}>
                 <LogIn className="h-5 w-5" aria-hidden="true" />
@@ -302,11 +333,11 @@ export function ArabicGenerator() {
             <button
               type="button"
               onClick={handleCreate}
-              disabled={account === "unknown"}
+              disabled={account.state === "unknown"}
               aria-disabled={isCreating}
               className={cn(primaryButtonClass, "w-full")}
             >
-              {isCreating || account === "unknown" ? (
+              {isCreating || account.state === "unknown" ? (
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
               ) : (
                 <PencilLine className="h-5 w-5" aria-hidden="true" />
@@ -334,14 +365,15 @@ export function ArabicGenerator() {
 
           {/* Always rendered, so a screen reader reads the new line. */}
           <div aria-live="polite" className="text-sm leading-6 text-gray-300">
-              {isDownloaded && (
+            {logoFile.isPreparing && !isSample && <p>نجهّز الشعار. يمكنك التحميل بعد لحظات.</p>}
+            {isDownloaded && (
               <p>
                 <CheckCircle2
                   className="me-1.5 inline h-4 w-4 text-emerald-400"
                   aria-hidden="true"
                 />
                 بدأ التحميل. جرّب الباركود بكاميرا الجوال قبل الطباعة.
-                {!code && account === "signed-in" && (
+                {copyState === "saved" && (
                   <>
                     {" "}
                     حفظنا نسخة منه في{" "}
@@ -350,6 +382,11 @@ export function ArabicGenerator() {
                     </Link>
                     .
                   </>
+                )}
+                {copyState === "failed" && (
+                  <span className="block text-amber-300">
+                    تعذّر حفظ نسخة منه في «باركوداتي». حمّله مرة أخرى لنحاول من جديد.
+                  </span>
                 )}
               </p>
             )}
@@ -371,13 +408,35 @@ export function ArabicGenerator() {
   );
 }
 
+function UndoLine({ onUndo }: { onUndo: () => void }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // The button that the user pressed is gone.
+  useEffect(() => buttonRef.current?.focus({ preventScroll: true }), []);
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 rounded-xl border border-gray-700 px-4 py-1 text-sm text-gray-200">
+      <span id="ar-removed">حذفنا كل ما أدخلته.</span>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-describedby="ar-removed"
+        onClick={onUndo}
+        className={cn(linkClass, "min-h-11")}
+      >
+        تراجع
+      </button>
+    </p>
+  );
+}
+
 interface CreatedSummaryProps {
   code: CreatedCode;
-  saver: ReturnType<typeof useDesignSaver>;
+  saveState: DesignSaveState;
   onStartAgain: () => void;
 }
 
-function CreatedSummary({ code, saver, onStartAgain }: CreatedSummaryProps) {
+function CreatedSummary({ code, saveState, onStartAgain }: CreatedSummaryProps) {
+  const router = useRouter();
+  const codePath = `${AR_CODES_PATH}/${code.id}`;
   const headingRef = useRef<HTMLHeadingElement>(null);
   // The fields and the button that the user pressed are gone.
   useEffect(() => {
@@ -400,7 +459,7 @@ function CreatedSummary({ code, saver, onStartAgain }: CreatedSummaryProps) {
       </h3>
       <p>
         يفتح الآن:{" "}
-        <bdi dir="ltr" className="break-all text-white">
+        <bdi dir="ltr" className="wrap-anywhere text-white">
           {toReadableAddress(code.destination)}
         </bdi>
       </p>
@@ -409,7 +468,18 @@ function CreatedSummary({ code, saver, onStartAgain }: CreatedSummaryProps) {
         جديدة.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Link href={`${AR_CODES_PATH}/${code.id}`} className={secondaryButtonClass}>
+        <Link
+          href={codePath}
+          className={secondaryButtonClass}
+          onNavigate={(event) => {
+            if (!code.saver.hasChanges()) return;
+            // The next page shows the stored design, so save it first.
+            event.preventDefault();
+            void waitAtMost(code.saver.flush(), MAX_WAIT_FOR_SAVE_MS).then(() =>
+              router.push(codePath),
+            );
+          }}
+        >
           <PencilLine className="h-4 w-4" aria-hidden="true" />
           غيّر الرابط أو شاهد المسحات
         </Link>
@@ -418,11 +488,11 @@ function CreatedSummary({ code, saver, onStartAgain }: CreatedSummaryProps) {
           أنشئ باركودًا آخر
         </button>
       </div>
-      {saver.state === "saving" && <p className="text-gray-400">نحفظ الشكل الجديد...</p>}
-      {saver.state === "error" && (
+      {saveState === "saving" && <p className="text-gray-400">نحفظ الشكل الجديد...</p>}
+      {saveState === "error" && (
         <p className="text-red-300">
           تعذّر حفظ الشكل الجديد.{" "}
-          <button type="button" onClick={saver.retry} className={linkClass}>
+          <button type="button" onClick={code.saver.flush} className={linkClass}>
             حاول مرة أخرى
           </button>
         </p>

@@ -2,13 +2,15 @@ import {
   downloadCancelsRequests,
   postInBackground,
   waitAtMost,
+  type BackgroundPost,
 } from "@/lib/background-request";
 import { EXPORT_SIZE } from "@/lib/qr-export";
 import type { QRGenerateInput } from "@/lib/qr";
 import type { Design, GeneratorWork } from "./draft";
 import type { ArQRType } from "./form";
 
-type VisualPayload = Omit<QRGenerateInput, "type" | "content" | "isDirect">;
+/** The design of a code, as the API reads it. */
+export type VisualPayload = Omit<QRGenerateInput, "type" | "content" | "isDirect">;
 export type GeneratePayload = QRGenerateInput & { type: ArQRType };
 
 /** The design in the field names of the API. */
@@ -32,11 +34,13 @@ export function getBackground(design: Design): string {
   return design.isTransparent ? "transparent" : design.background;
 }
 
-/** Only the fields that changed, so a saved logo is not sent again. */
+/** Only the fields that changed, so a saved logo is not sent again. All fields
+ * when the earlier design is not known. */
 export function getChangedFields(
-  before: VisualPayload,
+  before: VisualPayload | null,
   after: VisualPayload,
 ): Partial<VisualPayload> {
+  if (!before) return after;
   return Object.fromEntries(
     Object.entries(after).filter(
       ([field, value]) => before[field as keyof VisualPayload] !== value,
@@ -78,6 +82,9 @@ export interface EditableCode {
   id: string;
   /** The short link in the printed code. */
   shortLink: string;
+  /** False when an earlier try, whose answer was lost, can have made the code:
+   * then the server keeps the design of that try. */
+  hasSentDesign: boolean;
 }
 
 /** A short link that the server keeps for one type and one content. */
@@ -107,17 +114,17 @@ export async function createEditableCode(
     keepReservation(reservation);
     return reservation;
   };
-  const activate = async ({ id }: Reservation) => {
+  const activate = async ({ id }: Reservation, hasSentDesign: boolean) => {
     const data = await send("POST", `/api/qr/reservations/${id}/activate`, payload);
     if (typeof data.id !== "string" || typeof data.qrData !== "string") {
       throw new ApiError(500);
     }
-    return { id: data.id, shortLink: data.qrData };
+    return { id: data.id, shortLink: data.qrData, hasSentDesign };
   };
 
   if (earlier?.type === type && earlier.content === content) {
     try {
-      return await activate(earlier);
+      return await activate(earlier, false);
     } catch (error) {
       // The reservation ended after one hour: make a new one.
       const isGone =
@@ -125,7 +132,7 @@ export async function createEditableCode(
       if (!isGone) throw error;
     }
   }
-  return activate(await reserve());
+  return activate(await reserve(), true);
 }
 
 export function saveDesign(
@@ -140,19 +147,46 @@ export function saveDesign(
 const MAX_WAIT_BEFORE_DOWNLOAD_MS = 4000;
 
 /**
- * Counts a normal code (only its type, never the content), and saves it for a
- * signed-in user. Call it before the download starts: see
- * `lib/background-request.ts`. A failure does not stop the download.
+ * Records the normal codes that the user downloads: it counts each code (only
+ * its type, never the content), and it saves a copy for a signed-in user. Call
+ * it before the download starts: see `lib/background-request.ts`. A failure
+ * does not stop the download.
+ *
+ * Another format of the same code is not a new code. A copy that was not saved
+ * is sent again with the next download.
  */
-export async function recordNormalCode(payload: GeneratePayload, isSignedIn: boolean) {
-  const requests = [postInBackground("/api/qr/track", JSON.stringify({ type: payload.type }))];
-  if (isSignedIn) {
-    requests.push(postInBackground("/api/qr/generate", JSON.stringify(payload)));
-  }
-  const atRisk = requests.filter(({ keepalive }) => !keepalive);
-  if (atRisk.length > 0 && downloadCancelsRequests()) {
-    await waitAtMost(Promise.all(atRisk.map(({ done }) => done)), MAX_WAIT_BEFORE_DOWNLOAD_MS);
-  }
+export function createCodeRecorder() {
+  let countedCode: string | null = null;
+  let copy: { code: string; isSaved: Promise<boolean> } | null = null;
+
+  return async function record(payload: GeneratePayload, isSignedIn: boolean) {
+    const code = JSON.stringify(payload);
+    const requests: BackgroundPost[] = [];
+    if (countedCode !== code) {
+      countedCode = code;
+      requests.push(postInBackground("/api/qr/track", JSON.stringify({ type: payload.type })));
+    }
+    if (isSignedIn && copy?.code !== code) {
+      const request = postInBackground("/api/qr/generate", code);
+      const newCopy = { code, isSaved: request.isAccepted };
+      copy = newCopy;
+      void request.isAccepted.then((isSaved) => {
+        if (!isSaved && copy === newCopy) copy = null;
+      });
+      requests.push(request);
+    }
+    const isSaved = isSignedIn ? copy?.isSaved : undefined;
+
+    const atRisk = requests.filter(({ keepalive }) => !keepalive);
+    if (atRisk.length > 0 && downloadCancelsRequests()) {
+      await waitAtMost(
+        Promise.all(atRisk.map(({ done }) => done)),
+        MAX_WAIT_BEFORE_DOWNLOAD_MS,
+      );
+    }
+    // A promise in an object: the download does not wait for the server.
+    return { isSaved };
+  };
 }
 
 /** Counts a new editable code, the same as a normal one. */

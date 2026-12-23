@@ -18,12 +18,16 @@ const itemClass =
   "inline-flex min-h-11 items-center rounded-lg px-2.5 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-800 hover:text-white focus-visible:outline-2 focus-visible:outline-primary-light max-[359px]:px-1 max-[359px]:text-xs sm:px-4";
 
 export function ArabicHeader() {
-  const account = useAccount();
+  const { state } = useAccount();
   const pathname = usePathname();
   return (
     <header className="sticky top-0 z-50 border-b border-gray-800/60 bg-gray-950/80 backdrop-blur-lg">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 max-[359px]:px-3 sm:px-6 lg:px-8">
-        <Link href={AR_HOME_PATH} className="inline-flex min-h-11 shrink-0 items-center" dir="ltr">
+        <Link
+          href={AR_HOME_PATH}
+          className="inline-flex min-h-11 shrink-0 items-center"
+          dir="ltr"
+        >
           <Logo className="max-sm:gap-2" />
         </Link>
         <nav aria-label="القائمة الرئيسية" className="flex items-center sm:gap-1">
@@ -37,7 +41,7 @@ export function ArabicHeader() {
           >
             English
           </a>
-          {account === "signed-in" ? (
+          {state === "signed-in" ? (
             <>
               <Link href={AR_CODES_PATH} className={itemClass}>
                 باركوداتي

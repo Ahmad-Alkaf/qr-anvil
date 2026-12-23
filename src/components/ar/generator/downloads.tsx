@@ -29,10 +29,12 @@ const FORMATS = [
 interface DownloadsProps {
   /** The format that is in progress. */
   current: DownloadFormat | null;
+  /** True while the logo is not ready: a file would not have it. */
+  isWaiting: boolean;
   onDownload: (format: DownloadFormat) => void;
 }
 
-export function Downloads({ current, onDownload }: DownloadsProps) {
+export function Downloads({ current, isWaiting, onDownload }: DownloadsProps) {
   return (
     <div role="group" aria-labelledby="ar-download-label">
       <p id="ar-download-label" className="mb-2 text-sm font-medium text-gray-200">
@@ -44,9 +46,9 @@ export function Downloads({ current, onDownload }: DownloadsProps) {
             key={format}
             type="button"
             onClick={() => onDownload(format)}
-            aria-disabled={current !== null}
+            aria-disabled={current !== null || isWaiting}
             className={cn(
-              "flex flex-col items-center gap-1.5 rounded-xl px-2 py-3.5 text-center transition-colors lg:flex-row lg:gap-3 lg:px-4 lg:py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-light",
+              "flex flex-col items-center gap-1.5 rounded-xl px-2 py-3.5 text-center transition-colors lg:flex-row lg:gap-3 lg:px-4 lg:py-3 aria-disabled:cursor-wait aria-disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-light",
               color,
             )}
           >

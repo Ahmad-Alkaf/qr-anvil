@@ -11,16 +11,14 @@ import {
 import { useState } from "react";
 import { getBackground } from "@/lib/ar/api";
 import { getColorProblem } from "@/lib/ar/colors";
-import type { Design, GeneratorWork } from "@/lib/ar/draft";
 import { COLOR_PROBLEM_TEXT } from "@/lib/ar/messages";
-import type { PreparedLogo } from "@/lib/logo-image";
 import type { QRCornerDotType, QRCornerSquareType, QRDotType } from "@/lib/qr";
 import type { ErrorCorrection } from "@/lib/qr-export";
 import { cn } from "@/lib/utils";
 import { inputClass } from "../styles";
 import { ColorField } from "./color-field";
 import { Field, getFieldProps } from "./field";
-import { LogoField } from "./logo-field";
+import { LogoField, type LogoFieldProps } from "./logo-field";
 import { RadioTiles, type RadioTile } from "./radio-tiles";
 
 const DOT_TILES: readonly RadioTile<QRDotType>[] = [
@@ -50,16 +48,10 @@ const LEVEL_NAMES: Record<ErrorCorrection, string> = {
   H: "الأعلى (30%)",
 };
 
-interface DesignPanelProps {
-  design: Design;
-  logo: GeneratorWork["logo"];
-  onChange: (changes: Partial<Design>) => void;
-  onLogoChange: (logo: (PreparedLogo & { name: string }) | null) => void;
-}
-
 /** Closed on a phone, where the download must stay near. Always open on a
  * wide screen. */
-export function DesignPanel({ design, logo, onChange, onLogoChange }: DesignPanelProps) {
+export function DesignPanel(props: LogoFieldProps) {
+  const { design, logo, onDesignChange } = props;
   const [isOpen, setIsOpen] = useState(false);
   const colorProblem = getColorProblem(design.foreground, getBackground(design));
   return (
@@ -87,13 +79,13 @@ export function DesignPanel({ design, logo, onChange, onLogoChange }: DesignPane
             id="ar-foreground"
             label="لون الرسم"
             value={design.foreground}
-            onChange={(foreground) => onChange({ foreground })}
+            onChange={(foreground) => onDesignChange({ foreground })}
           />
           <ColorField
             id="ar-background"
             label="لون الخلفية"
             value={design.background}
-            onChange={(background) => onChange({ background })}
+            onChange={(background) => onDesignChange({ background })}
             disabled={design.isTransparent}
           />
         </div>
@@ -101,7 +93,7 @@ export function DesignPanel({ design, logo, onChange, onLogoChange }: DesignPane
           <input
             type="checkbox"
             checked={design.isTransparent}
-            onChange={(event) => onChange({ isTransparent: event.target.checked })}
+            onChange={(event) => onDesignChange({ isTransparent: event.target.checked })}
             className="h-5 w-5 accent-primary-600"
           />
           خلفية شفافة (ضع الباركود على سطح فاتح)
@@ -112,18 +104,13 @@ export function DesignPanel({ design, logo, onChange, onLogoChange }: DesignPane
         >
           {colorProblem && COLOR_PROBLEM_TEXT[colorProblem]}
         </p>
-        <LogoField
-          design={design}
-          logo={logo}
-          onDesignChange={onChange}
-          onLogoChange={onLogoChange}
-        />
+        <LogoField {...props} />
         <RadioTiles
           name="ar-dot-type"
           legend="شكل النقاط"
           options={DOT_TILES}
           value={design.dotType}
-          onChange={(dotType) => onChange({ dotType })}
+          onChange={(dotType) => onDesignChange({ dotType })}
           className="grid-cols-3"
         />
         <div className="grid gap-5 sm:grid-cols-2">
@@ -132,7 +119,7 @@ export function DesignPanel({ design, logo, onChange, onLogoChange }: DesignPane
             legend="إطار الزوايا"
             options={CORNER_SQUARE_TILES}
             value={design.cornerSquareType}
-            onChange={(cornerSquareType) => onChange({ cornerSquareType })}
+            onChange={(cornerSquareType) => onDesignChange({ cornerSquareType })}
             className="grid-cols-3"
           />
           <RadioTiles
@@ -140,7 +127,7 @@ export function DesignPanel({ design, logo, onChange, onLogoChange }: DesignPane
             legend="مركز الزوايا"
             options={CORNER_DOT_TILES}
             value={design.cornerDotType}
-            onChange={(cornerDotType) => onChange({ cornerDotType })}
+            onChange={(cornerDotType) => onDesignChange({ cornerDotType })}
             className="grid-cols-2"
           />
         </div>
@@ -158,7 +145,7 @@ export function DesignPanel({ design, logo, onChange, onLogoChange }: DesignPane
             value={design.errorCorrection}
             disabled={!!logo}
             onChange={(event) =>
-              onChange({ errorCorrection: event.target.value as ErrorCorrection })
+              onDesignChange({ errorCorrection: event.target.value as ErrorCorrection })
             }
             className={cn(inputClass, "disabled:cursor-not-allowed disabled:opacity-60")}
           >

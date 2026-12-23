@@ -1,8 +1,8 @@
 import { ImagePlus, Loader2, X } from "lucide-react";
-import { useRef, useState } from "react";
-import type { Design } from "@/lib/ar/draft";
+import { useRef } from "react";
+import type { Design, Logo } from "@/lib/ar/draft";
 import { LOGO_PROBLEM_TEXT } from "@/lib/ar/messages";
-import { LogoError, prepareLogo, type PreparedLogo } from "@/lib/logo-image";
+import type { LogoProblem } from "@/lib/logo-image";
 import {
   DEFAULT_LOGO_SIZE,
   LOGO_MARGIN_MAX,
@@ -14,11 +14,14 @@ import {
 } from "@/lib/qr";
 import { secondaryButtonClass } from "../styles";
 
-interface LogoFieldProps {
+export interface LogoFieldProps {
   design: Design;
-  logo: { name: string; image: string } | null;
+  logo: Logo | null;
+  isPreparing: boolean;
+  problem: LogoProblem | null;
   onDesignChange: (changes: Partial<Design>) => void;
-  onLogoChange: (logo: (PreparedLogo & { name: string }) | null) => void;
+  onChoose: (file: File) => void;
+  onRemove: () => void;
 }
 
 const SLIDERS = [
@@ -45,28 +48,23 @@ const SLIDERS = [
   },
 ] as const;
 
-export function LogoField({ design, logo, onDesignChange, onLogoChange }: LogoFieldProps) {
+export function LogoField({
+  design,
+  logo,
+  isPreparing,
+  problem,
+  onDesignChange,
+  onChoose,
+  onRemove,
+}: LogoFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isPreparing, setIsPreparing] = useState(false);
 
-  async function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
+  function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
-    if (!file) return;
-    setError(null);
-    setIsPreparing(true);
-    try {
-      onLogoChange({ ...(await prepareLogo(file)), name: file.name });
-    } catch (logoError) {
-      setError(
-        LOGO_PROBLEM_TEXT[logoError instanceof LogoError ? logoError.problem : "unreadable"],
-      );
-    } finally {
-      setIsPreparing(false);
-      // The same file can be chosen again after it is removed.
-      input.value = "";
-    }
+    if (file) onChoose(file);
+    // The same file can be chosen again after it is removed.
+    input.value = "";
   }
 
   const choose = () => inputRef.current?.click();
@@ -110,7 +108,7 @@ export function LogoField({ design, logo, onDesignChange, onLogoChange }: LogoFi
             </button>
             <button
               type="button"
-              onClick={() => onLogoChange(null)}
+              onClick={onRemove}
               aria-label="حذف الشعار"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-gray-400 hover:bg-gray-800 hover:text-red-400 focus-visible:outline-2 focus-visible:outline-primary-light"
             >
@@ -147,16 +145,16 @@ export function LogoField({ design, logo, onDesignChange, onLogoChange }: LogoFi
         >
           {icon}
           <span>
-            أضف شعارك
+            {isPreparing ? "نجهّز الشعار..." : "أضف شعارك"}
             <span className="block text-gray-400">
               صورة <bdi>PNG</bdi> أو <bdi>JPG</bdi> أو <bdi>WebP</bdi> حتى 5 ميغابايت
             </span>
           </span>
         </button>
       )}
-      {error && (
+      {problem && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {error}
+          {LOGO_PROBLEM_TEXT[problem]}
         </p>
       )}
     </div>
