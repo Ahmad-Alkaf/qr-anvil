@@ -188,7 +188,7 @@ const corrections: ClerkText = {
         title: "البريد الإلكتروني",
         primaryButton: "إضافة بريد إلكتروني",
         destructiveAction: "حذف البريد الإلكتروني",
-        detailsAction__nonPrimary: "تعيين كبريد رئيسي",
+        detailsAction__nonPrimary: "جعله البريد الرئيسي",
         detailsAction__primary: "إكمال التأكيد",
         detailsAction__unverified: "تأكيد البريد",
       },

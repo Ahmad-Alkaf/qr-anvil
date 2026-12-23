@@ -79,7 +79,7 @@ export default async function ArabicCodePage({ params }: { params: Promise<{ id:
           </p>
         ) : totalScans === 0 ? (
           <p className="mt-3 text-base leading-7 text-gray-300">
-            عندما يمسح أحد الباركود سترى هنا الدولة والمدينة ونوع الجهاز والوقت.
+            عندما يمسح أحد الباركود، سترى هنا الدولة والمدينة ونوع الجهاز والوقت.
           </p>
         ) : (
           <ScanReport
