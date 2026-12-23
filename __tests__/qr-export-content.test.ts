@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildQRData, type QRTypeValue } from "@/lib/qr";
+import {
+  buildQRData,
+  DEFAULT_LOGO_MARGIN,
+  DEFAULT_LOGO_OVERSCAN,
+  DEFAULT_LOGO_SIZE,
+  type QRTypeValue,
+} from "@/lib/qr";
 import { renderQRBlob } from "@/lib/qr-export";
+import { drawPreview } from "@/lib/qr-preview-render";
 import { getRenderErrorMessage, toQRByteString } from "@/lib/qr-styling-options";
 import { decodeQRImage } from "./helpers/decode-qr";
 import { svgDomGlobals } from "./helpers/svg-dom";
@@ -40,16 +47,54 @@ async function scan(data: string, errorCorrection?: (typeof LEVELS)[number]) {
   return decodeQRImage(Buffer.from(await file.arrayBuffer()));
 }
 
-describe("the content of a downloaded code", () => {
-  beforeEach(() => {
-    for (const [name, value] of Object.entries(svgDomGlobals)) {
-      vi.stubGlobal(name, value);
-    }
+async function drawAndScanPreview(value: string) {
+  const { default: QRCodeStyling } = await import("qr-code-styling");
+  const frame = document.createElement("div");
+  await drawPreview(QRCodeStyling, frame, {
+    value,
+    size: 256,
+    fgColor: "#000000",
+    bgColor: "#FFFFFF",
+    level: "M",
+    dotType: "square",
+    cornerSquareType: "square",
+    cornerDotType: "square",
+    logoImage: null,
+    logoSize: DEFAULT_LOGO_SIZE,
+    logoMargin: DEFAULT_LOGO_MARGIN,
+    logoOverscan: DEFAULT_LOGO_OVERSCAN,
   });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
+  const svg = frame.querySelector("svg");
+  if (!svg) throw new Error("The preview has no SVG");
+  return decodeQRImage(Buffer.from(new XMLSerializer().serializeToString(svg)));
+}
 
+beforeEach(() => {
+  for (const [name, value] of Object.entries(svgDomGlobals)) {
+    vi.stubGlobal(name, value);
+  }
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("the content of the live preview", () => {
+  it.each([["ASCII", "https://example.com/menu?a=1"], ...TEXTS])(
+    "keeps %s",
+    async (_name, text) => {
+      expect(await drawAndScanPreview(text)).toBe(text);
+    },
+  );
+
+  it("refuses a text that does not fit", async () => {
+    const error = await drawAndScanPreview("م".repeat(1477)).catch((reason) => reason);
+    expect(getRenderErrorMessage(error, { hasLogo: false, level: "M", editable: true })).toBe(
+      "This content is too long for one QR code. Shorten it.",
+    );
+  });
+});
+
+describe("the content of a downloaded code", () => {
   it.each(TEXTS)("keeps %s", async (_name, text) => {
     expect(await scan(text)).toBe(text);
   });
