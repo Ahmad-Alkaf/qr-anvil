@@ -79,6 +79,17 @@ describe("CodeFiles", () => {
     expect(drawnBackground()).toBe("#ffee00");
   });
 
+  it.each([
+    [true, ["/api/qr/track", "/api/qr/generate"], "saved"],
+    [false, ["/api/qr/track"], "none"],
+  ])("saves a copy of a download only in an account: %s", async (isSignedIn, expected, copy) => {
+    await files.download("png", () => ({ ...SOURCE, isSignedIn }));
+    await settle();
+    expect(downloadBlob).toHaveBeenCalledOnce();
+    expect(urls()).toEqual(expected);
+    expect(files.state.last).toEqual({ target: "png", copy });
+  });
+
   it("counts and saves a shared code one time, also with a download", async () => {
     const sheet = openSheet();
     void files.share(() => SOURCE);

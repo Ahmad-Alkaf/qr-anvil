@@ -74,6 +74,16 @@ describe("ArabicGenerator", () => {
     expect(render({ type: "WHATSAPP" })).toContain(`<option value="${country}" selected="">`);
   });
 
+  it("offers an editable code for a long message, but not for a long text", () => {
+    const long = "نص طويل ".repeat(60);
+    const offer = "حوّله إلى باركود قابل للتعديل";
+    const message = { ...EMPTY_WORK.form, phone: "501234567", message: long };
+    expect(render({ type: "WHATSAPP", form: message })).toContain(offer);
+    expect(render({ type: "PLAIN_TEXT", form: { ...EMPTY_WORK.form, text: long } })).not.toContain(
+      offer,
+    );
+  });
+
   it.each([
     [true, 0],
     [false, 1],
