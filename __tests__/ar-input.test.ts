@@ -110,7 +110,6 @@ describe("parseLink", () => {
     " @salon.jeddah. ",
     `${RLM}@salon.jeddah`,
     "https://@salon.jeddah",
-    "@salon.jeddah شكرًا",
   ])("offers the pages of the account name %j", (input) => {
     expect(parseLink(input)).toEqual({
       status: "invalid",
@@ -136,6 +135,9 @@ describe("parseLink", () => {
     ["@salon..jeddah", []],
     ["@salon/jeddah", []],
     [`@${"a".repeat(31)}`, []],
+    // The first word can be the account of another person.
+    ["@coffee house", []],
+    ["@salon.jeddah شكرًا", []],
     ["@", []],
   ])("offers only the services that permit %s", (input, services) => {
     const link = parseLink(input);
@@ -145,6 +147,36 @@ describe("parseLink", () => {
     for (const { address } of accounts) {
       expect(parseLink(address)).toEqual({ status: "ok", address });
     }
+  });
+
+  it.each([
+    "menu.pdf",
+    "MENU.PDF",
+    "logo.png",
+    "قائمة.pdf",
+    "قائمة الطعام 2026.pdf",
+    "menu (1).jpeg",
+    "https://menu.pdf",
+    `${RLM}menu.docx`,
+    "C:\\Users\\menu.pdf",
+  ])("knows the name of a file: %j", (input) => {
+    expect(parseLink(input)).toEqual({ status: "invalid", problem: "file-name" });
+  });
+
+  it.each(["example.com/menu.pdf", "example.com/?f=menu.pdf", "pdf.com", "menu.zip", "a.mp"])(
+    "permits an address like a file: %s",
+    (input) => {
+      expect(parseLink(input)).toEqual({ status: "ok", address: `https://${input}` });
+    },
+  );
+
+  it("offers the address beside the name of a file, and never the name", () => {
+    expect(parseLink("menu.pdf: example.com")).toMatchObject({ found: "https://example.com" });
+    expect(parseLink("هذا الملف menu.pdf وشكرًا")).toEqual({
+      status: "invalid",
+      problem: "not-a-link",
+    });
+    expect(parseLink("menu.pdf/page")).toMatchObject({ problem: "not-a-link" });
   });
 
   // The warning of the English page.

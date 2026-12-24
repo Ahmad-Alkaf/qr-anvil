@@ -54,7 +54,7 @@ interface ContentFieldsProps {
   showProblem: boolean;
   /** Texts for a page where the text of the generator is not correct. */
   problemText?: Partial<Record<FormProblem, string>>;
-  /** Shows how to get a link for a file, while there is no link. */
+  /** Shows how to get a link for a file before the user enters something. */
   hasFileHelp?: boolean;
   onChange: (changes: Partial<ContentForm>) => void;
   onLeave?: () => void;
@@ -118,6 +118,7 @@ function LinkField(props: ContentFieldsProps) {
   const address = content.status === "ok" ? toReadableAddress(content.content) : "";
   const isChanged = address !== "" && address !== toReadableAddress(form.link.trim());
   const isFile = content.status === "ok" && isSharedFile(content.content);
+  const isFileName = content.status === "invalid" && content.problem === "file-name";
   return (
     <div>
       <Field
@@ -158,7 +159,9 @@ function LinkField(props: ContentFieldsProps) {
           className={inputClass}
         />
       </Field>
-      {hasFileHelp && content.status === "empty" && <FileHelp />}
+      {(hasFileHelp ? content.status === "empty" || isFileName : isFileName && error) && (
+        <FileHelp hasEditableTip={hasFileHelp} />
+      )}
     </div>
   );
 }

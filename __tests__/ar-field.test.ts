@@ -63,6 +63,29 @@ describe("the line below a field", () => {
 });
 
 describe("the help for a file", () => {
+  const render = (link: string, props: { showProblem: boolean; hasFileHelp?: boolean }) => {
+    const form = { ...EMPTY_FORM, link };
+    const content = getFormContent("URL", form);
+    return renderToStaticMarkup(
+      createElement(ContentFields, { type: "URL", form, content, onChange: () => {}, ...props }),
+    );
+  };
+
+  it("stays for the name of a file, and goes away with a link", () => {
+    const generator = { showProblem: false, hasFileHelp: true };
+    expect(render("", generator)).toContain("<details");
+    expect(render("menu.pdf", generator)).toContain("<details");
+    expect(render("example.com/menu.pdf", generator)).not.toContain("<details");
+  });
+
+  it("comes with the error on the page of a saved code, without the tip", () => {
+    expect(render("menu.pdf", { showProblem: false })).not.toContain("<details");
+    const html = render("menu.pdf", { showProblem: true });
+    expect(html).toContain("هذا اسم ملف، وليس رابطًا.");
+    expect(html).toContain("<details");
+    expect(html).not.toContain("فاختر «باركود قابل للتعديل»");
+  });
+
   it("has the steps of the app for a phone, and the ones of the page for a computer", () => {
     const html = renderToStaticMarkup(createElement(FileHelp));
     const lists = [...html.matchAll(/<ol class="([^"]*)">(.*?)<\/ol>/g)];
