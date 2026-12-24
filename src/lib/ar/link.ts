@@ -94,6 +94,23 @@ function isFullAddress(address: string): boolean {
   return VALID_DOMAIN.test(hostname.replace(ENCODED_LAST_PART, ".com"));
 }
 
+/** Services where a file is private until its owner changes that. */
+const FILE_HOSTS = new Set([
+  "drive.google.com",
+  "docs.google.com",
+  "onedrive.live.com",
+  "1drv.ms",
+  "www.dropbox.com",
+  "dropbox.com",
+  "www.icloud.com",
+]);
+
+/** True for a file that can be private. A Google form is for all people. */
+export function isSharedFile(address: string): boolean {
+  const { hostname, pathname } = new URL(address);
+  return FILE_HOSTS.has(hostname) && !pathname.startsWith("/forms/");
+}
+
 /** Encoded characters outside ASCII. */
 const ENCODED_TEXT = /(?:%[89a-f][0-9a-f])+/gi;
 /** No spaces, and no characters that a reader cannot see. */

@@ -9,7 +9,7 @@ import {
   type WifiSecurity,
 } from "@/lib/ar/form";
 import { FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
-import { toReadableAddress } from "@/lib/ar/link";
+import { isSharedFile, toReadableAddress } from "@/lib/ar/link";
 import {
   FULL_NUMBER_EXAMPLE,
   OTHER_COUNTRY,
@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { Address } from "../address";
 import { inputClass, linkClass } from "../styles";
 import { Field, getFieldProps } from "./field";
+import { FileHelp } from "./file-help";
 
 const MAIN_FIELD_ID: Record<ArQRType, string> = {
   URL: "ar-link",
@@ -53,6 +54,8 @@ interface ContentFieldsProps {
   showProblem: boolean;
   /** Texts for a page where the text of the generator is not correct. */
   problemText?: Partial<Record<FormProblem, string>>;
+  /** Shows how to get a link for a file, while there is no link. */
+  hasFileHelp?: boolean;
   onChange: (changes: Partial<ContentForm>) => void;
   onLeave?: () => void;
 }
@@ -80,7 +83,7 @@ function getProblemText({ type, content, showProblem, problemText }: ContentFiel
 }
 
 function LinkField(props: ContentFieldsProps) {
-  const { form, content, onChange, onLeave } = props;
+  const { form, content, hasFileHelp, onChange, onLeave } = props;
   const id = MAIN_FIELD_ID.URL;
   const problem = getProblemText(props);
   const found = content.status === "invalid" ? content.found : undefined;
@@ -100,36 +103,49 @@ function LinkField(props: ContentFieldsProps) {
   );
   const address = content.status === "ok" ? toReadableAddress(content.content) : "";
   const isChanged = address !== "" && address !== toReadableAddress(form.link.trim());
+  const isFile = content.status === "ok" && isSharedFile(content.content);
   return (
-    <Field
-      id={id}
-      label="الرابط"
-      error={error}
-      hint={
-        isChanged && (
-          <>
-            سيفتح الباركود: <Address address={address} className="text-gray-200" />
-          </>
-        )
-      }
-    >
-      <input
-        {...getFieldProps(id, error)}
-        type="text"
-        inputMode="url"
-        dir="ltr"
-        autoCapitalize="none"
-        autoComplete="off"
-        autoCorrect="off"
-        spellCheck={false}
-        enterKeyHint="done"
-        placeholder="https://example.com"
-        value={form.link}
-        onChange={(event) => onChange({ link: event.target.value })}
-        onBlur={onLeave}
-        className={inputClass}
-      />
-    </Field>
+    <div>
+      <Field
+        id={id}
+        label="الرابط"
+        error={error}
+        hint={
+          (isChanged || isFile) && (
+            <>
+              {isChanged && (
+                <>
+                  سيفتح الباركود: <Address address={address} className="text-gray-200" />
+                </>
+              )}
+              {isFile && (
+                <span className="block">
+                  تأكد أن الملف متاح لكل من لديه الرابط، وإلا فلن يفتح عند المسح.
+                </span>
+              )}
+            </>
+          )
+        }
+      >
+        <input
+          {...getFieldProps(id, error)}
+          type="text"
+          inputMode="url"
+          dir="ltr"
+          autoCapitalize="none"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="done"
+          placeholder="https://example.com"
+          value={form.link}
+          onChange={(event) => onChange({ link: event.target.value })}
+          onBlur={onLeave}
+          className={inputClass}
+        />
+      </Field>
+      {hasFileHelp && content.status === "empty" && <FileHelp />}
+    </div>
   );
 }
 

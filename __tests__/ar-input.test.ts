@@ -10,7 +10,12 @@ import {
   type ContentForm,
 } from "@/lib/ar/form";
 import { trimDirectionMarks } from "@/lib/ar/input";
-import { getAddressParts, parseLink, toReadableAddress } from "@/lib/ar/link";
+import {
+  getAddressParts,
+  isSharedFile,
+  parseLink,
+  toReadableAddress,
+} from "@/lib/ar/link";
 import { COLOR_PROBLEM_TEXT, FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
 import {
   getLocalPhoneCountry,
@@ -177,6 +182,23 @@ describe("parseLink", () => {
       const link = parseLink(input);
       expect(link.status === "ok" && isTrackableAddress(link.address)).toBe(true);
     }
+  });
+});
+
+describe("isSharedFile", () => {
+  it.each([
+    ["https://drive.google.com/file/d/1a2b3c/view?usp=sharing", true],
+    ["https://docs.google.com/document/d/1a2b3c/edit", true],
+    ["https://onedrive.live.com/?id=1", true],
+    ["https://1drv.ms/b/s!abc", true],
+    ["https://www.dropbox.com/scl/fi/abc/menu.pdf", true],
+    ["https://dropbox.com/s/abc", true],
+    ["https://www.icloud.com/iclouddrive/abc", true],
+    ["https://docs.google.com/forms/d/e/1a2b3c/viewform", false],
+    ["https://example.com/drive.google.com/menu.pdf", false],
+    ["https://notdropbox.com/", false],
+  ])("%s: %s", (address, expected) => {
+    expect(isSharedFile(address)).toBe(expected);
   });
 });
 

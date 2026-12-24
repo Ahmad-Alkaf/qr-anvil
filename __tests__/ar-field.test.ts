@@ -33,6 +33,13 @@ describe("the line below a field", () => {
     expect(phone.live).toBe("");
   });
 
+  it("tells that a file can be private, below the address", () => {
+    const { text } = readNote("URL", { link: "drive.google.com/file/d/1a" }, "ar-link");
+    expect(text).toMatch(/^سيفتح الباركود: .*\/1aتأكد أن الملف متاح لكل من لديه الرابط/);
+    const full = readNote("URL", { link: "https://drive.google.com/file/d/1a" }, "ar-link");
+    expect(full.text).toMatch(/^تأكد أن الملف/);
+  });
+
   it("announces an error, with the address to use", () => {
     const { live, text } = readNote("URL", { link: "@salon.jeddah" }, "ar-link");
     expect(live).toBe(text);

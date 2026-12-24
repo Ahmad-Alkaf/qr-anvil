@@ -265,6 +265,7 @@ function Generator({ account }: { account: Account }) {
               form={form}
               content={content}
               showProblem={showProblem}
+              hasFileHelp
               onChange={changeForm}
               // It never removes the text here: the page would move below the
               // pointer, and the click that left the field would miss.
