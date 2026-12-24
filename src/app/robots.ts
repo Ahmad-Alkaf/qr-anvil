@@ -10,6 +10,9 @@ const DISALLOW = [
   "/sign-in",
   "/sign-up",
   "/pricing",
+  "/ar/dashboard",
+  "/ar/sign-in",
+  "/ar/sign-up",
 ];
 
 // AI assistants and answer engines. They are allowed the same public pages

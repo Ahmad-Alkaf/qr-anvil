@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SITE_URL } from "./constants";
 
 // The Content-Security-Policy has no 'unsafe-eval'. Without this, Zod tests
 // `Function("")` once in the browser to pick its compiled parser, and the
@@ -142,8 +143,12 @@ export const qrPatchSchema = z.object({
     .string()
     .trim()
     .max(MAX_DESTINATION_LENGTH, { error: DESTINATION_TOO_LONG, abort: true })
-    .refine(isTrackableAddress, {
+    .refine(isWebAddress, {
       error: "Enter a full web address, such as https://example.com.",
+      abort: true,
+    })
+    .refine((address) => !isOwnShortLink(address), {
+      error: "This is the short link of a Tracked code. Enter the address that it must open.",
       abort: true,
     })
     .refine(
@@ -327,11 +332,8 @@ export function buildQRData(type: QRTypeValue, content: string): string {
 // international domain in its ASCII form), or an IPv6 address in brackets.
 const TRACKABLE_HOSTNAME = /^(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])$/i;
 
-/**
- * True for a full http(s) address that a Tracked code can redirect to. The
- * generator, the reservation API, and the destination edit all use this check.
- */
-export function isTrackableAddress(address: string): boolean {
+/** True for a full http(s) address. */
+export function isWebAddress(address: string): boolean {
   if (!/^https?:\/\//i.test(address)) return false;
   let url: URL;
   try {
@@ -344,6 +346,26 @@ export function isTrackableAddress(address: string): boolean {
   // the host "my%20shop", but Node.js and Safari refuse it. The host rule
   // gives the same answer on each platform.
   return TRACKABLE_HOSTNAME.test(url.hostname);
+}
+
+/** True for the short link of a Tracked code of this site. */
+export function isOwnShortLink(address: string): boolean {
+  try {
+    const { host, pathname } = new URL(address);
+    return host.replace(/^www\./, "") === new URL(SITE_URL).host && pathname.startsWith("/r/");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True for a full http(s) address that a Tracked code can redirect to. The
+ * generator, the reservation API, and the destination edit all use this check.
+ * A code that opens a short link of this site can open itself, directly or
+ * through a second code, and such a scan never ends.
+ */
+export function isTrackableAddress(address: string): boolean {
+  return isWebAddress(address) && !isOwnShortLink(address);
 }
 
 /**

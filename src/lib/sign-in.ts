@@ -10,7 +10,7 @@ const CHECK_ORIGIN = "https://qr-anvil.invalid";
  * as a browser does, so "//host", "/\\host", and a path with a tab or a line
  * break (browsers remove them) cannot point to another site.
  */
-export function getSignInHref(returnPath: string) {
+export function getSignInHref(returnPath: string, signInPath = "/sign-in") {
   let path = "/";
   if (returnPath.startsWith("/")) {
     try {
@@ -20,7 +20,7 @@ export function getSignInHref(returnPath: string) {
       // Not a valid path: return to the home page.
     }
   }
-  return `/sign-in?redirect_url=${encodeURIComponent(path)}`;
+  return `${signInPath}?redirect_url=${encodeURIComponent(path)}`;
 }
 
 /** The sign-in page that returns to one QR code of the dashboard. */

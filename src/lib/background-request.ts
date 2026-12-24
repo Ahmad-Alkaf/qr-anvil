@@ -24,11 +24,13 @@ export interface BackgroundPost {
   keepalive: boolean;
   /** Settles when the request ends. It never rejects. */
   done: Promise<void>;
+  /** The JSON body of a successful answer, or null. It never rejects. */
+  answer: Promise<unknown>;
 }
 
 /**
- * POST a JSON body. A failure is ignored: the caller does not need the answer.
- * A failed request is not sent again, because the server can already have it.
+ * POST a JSON body. A failure does not throw, and the request is not sent
+ * again, because the server can already have it.
  */
 export function postInBackground(
   url: string,
@@ -42,9 +44,9 @@ export function postInBackground(
     if (keepalive) keepaliveBytesInFlight -= size;
   };
 
-  let done: Promise<void>;
+  let answer: Promise<unknown>;
   try {
-    done = fetcher(url, {
+    answer = fetcher(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
@@ -52,14 +54,19 @@ export function postInBackground(
     }).then(
       // The browser frees the keepalive bytes only after the response body
       // is read, so the counter does the same. The answers are small.
-      (response) => response.arrayBuffer().then(release, release),
-      release
-    );
+      (response) => response.text().finally(release).then((body) =>
+        response.ok ? JSON.parse(body) : null
+      ),
+      (error) => {
+        release();
+        throw error;
+      }
+    ).catch(() => null);
   } catch {
     release();
-    done = Promise.resolve();
+    answer = Promise.resolve(null);
   }
-  return { keepalive, done };
+  return { keepalive, done: answer.then(() => undefined), answer };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SITE_URL } from "@/lib/constants";
 import {
   getTrackableDestination,
   MAX_CONTENT_LENGTH,
@@ -116,6 +117,26 @@ describe("the destination edit and the reservation use the same address check", 
       "Enter a full web address, such as https://example.com.",
     ]);
   });
+
+  // Such a code can open itself, and then a scan never ends.
+  it.each([
+    `${SITE_URL}/r/abc12345`,
+    `${SITE_URL.toUpperCase()}/r/abc12345?x=1`,
+    SITE_URL.replace("://", "://www.") + "/r/abc12345",
+  ])("refuses %s, the short link of a Tracked code", (address) => {
+    expect(getTrackableDestination("URL", address)).toBeNull();
+    const parsed = qrPatchSchema.safeParse({ destinationUrl: address });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([
+      "This is the short link of a Tracked code. Enter the address that it must open.",
+    ]);
+  });
+
+  it.each([`${SITE_URL}/ar`, "https://example.com/r/abc12345", `${SITE_URL}/register`])(
+    "accepts %s, which is no short link",
+    (address) => {
+      expect(getTrackableDestination("URL", address)).toBe(address);
+    },
+  );
 
   it("removes the spaces around an address", () => {
     expect(qrPatchSchema.parse({ destinationUrl: " https://example.com " })).toEqual({

@@ -59,6 +59,7 @@ export function buildLlmsTxt(): string {
     heading(2, "Pages"),
     "",
     `- [Home and QR code generator](${SITE_URL}/): create a QR code in the browser, choose Direct or Tracked mode, download PNG, SVG, or PDF.`,
+    `- [Arabic generator](${SITE_URL}/ar): the QR code generator in Arabic for links, Wi-Fi, WhatsApp, and text. Direct QR codes need no account in PNG, SVG, or PDF.`,
     `- [All QR code types](${SITE_URL}/qr-types): overview of the 8 supported types.`,
     ...QR_TYPE_PAGE_LIST.map(
       (p) => `- [${p.h1}](${SITE_URL}/qr-types/${p.slug}): ${p.definition}`
@@ -95,6 +96,8 @@ export function buildLlmsFullTxt(): string {
     "4. Download as PNG, SVG, or PDF. The image is rendered in the browser.",
     "",
     "Account rules: URL QR codes and PNG downloads need no account. A free account is required for the other 7 types, SVG and PDF downloads, Tracked mode, and the analytics dashboard. QR Anvil saves the logo and design settings for signed-in users.",
+    "",
+    `The Arabic page (${SITE_URL}/ar) makes URL, Wi-Fi, WhatsApp, and text QR codes. There, Direct QR codes need no account, also as SVG and PDF.`,
     "",
     heading(2, "Features"),
     "",

@@ -30,6 +30,21 @@ const OG_IMAGE = {
 };
 
 /**
+ * The images of the home page and of each page without its own Open Graph
+ * object. The layout names them, because the image routes are in the folder
+ * above it. The query is part of the address that social networks already
+ * keep in their preview cache, so do not change it without a new image.
+ */
+export const HOME_OG_IMAGE = {
+  ...OG_IMAGE,
+  url: "/opengraph-image?d130f721eda98b72",
+};
+export const HOME_TWITTER_IMAGE = {
+  ...OG_IMAGE,
+  url: "/twitter-image?8767d54112ac4d39",
+};
+
+/**
  * Open Graph and Twitter metadata for a page that has its own title.
  *
  * Next.js merges metadata objects shallowly: a page `openGraph` or `twitter`
@@ -164,18 +179,23 @@ export function breadcrumbJsonLd(items: BreadcrumbItem[]) {
   };
 }
 
-export function howToJsonLd(name: string, steps: string[], description?: string) {
+export function howToJsonLd(
+  name: string,
+  steps: string[],
+  description?: string,
+  labels = { step: "Step", tool: `${SITE_NAME} QR code generator` },
+) {
   return {
     "@type": "HowTo",
     name,
     description,
     totalTime: "PT1M",
     estimatedCost: { "@type": "MonetaryAmount", currency: "USD", value: "0" },
-    tool: { "@type": "HowToTool", name: `${SITE_NAME} QR code generator` },
+    tool: { "@type": "HowToTool", name: labels.tool },
     step: steps.map((text, index) => ({
       "@type": "HowToStep",
       position: index + 1,
-      name: `Step ${index + 1}`,
+      name: `${labels.step} ${index + 1}`,
       text,
     })),
   };
@@ -188,6 +208,7 @@ export function webPageJsonLd(opts: {
   type?: "WebPage" | "AboutPage" | "CollectionPage" | "ContactPage";
   /** Defaults to CONTENT_LAST_MODIFIED. */
   dateModified?: Date;
+  inLanguage?: "en" | "ar";
 }) {
   return {
     "@type": opts.type ?? "WebPage",
@@ -195,7 +216,7 @@ export function webPageJsonLd(opts: {
     url: `${SITE_URL}${opts.path}`,
     name: opts.name,
     description: opts.description,
-    inLanguage: "en",
+    inLanguage: opts.inLanguage ?? "en",
     isPartOf: { "@id": WEBSITE_ID },
     about: { "@id": APP_ID },
     dateModified: (opts.dateModified ?? CONTENT_LAST_MODIFIED).toISOString(),

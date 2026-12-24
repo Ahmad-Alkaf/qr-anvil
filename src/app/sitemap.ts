@@ -1,3 +1,4 @@
+import { AR_LAST_MODIFIED, HOME_LANGUAGES } from "@/lib/ar/seo";
 import { SITE_URL } from "@/lib/constants";
 import {
   GUIDE_PAGES,
@@ -15,7 +16,7 @@ import type { MetadataRoute } from "next";
 // date of /qr-code-scanner alone.
 //
 // Not listed on purpose: /pricing (redirects to /support), /sign-in, /sign-up,
-// /dashboard, /r/*.
+// /dashboard (also below /ar), /r/*.
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticPages: MetadataRoute.Sitemap = [
     {
@@ -23,6 +24,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: CONTENT_LAST_MODIFIED,
       changeFrequency: "weekly",
       priority: 1.0,
+      alternates: { languages: HOME_LANGUAGES },
+    },
+    {
+      url: HOME_LANGUAGES.ar,
+      lastModified: AR_LAST_MODIFIED,
+      changeFrequency: "weekly",
+      priority: 1.0,
+      alternates: { languages: HOME_LANGUAGES },
     },
     {
       url: `${SITE_URL}/qr-types`,

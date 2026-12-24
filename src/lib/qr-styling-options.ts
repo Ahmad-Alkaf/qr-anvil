@@ -212,6 +212,22 @@ export function getLogoOptions(logoImage: string | null | undefined) {
   };
 }
 
+/**
+ * The text that qr-code-styling must get so that the code holds `content` in
+ * UTF-8. The library writes only the low byte of each character: without this,
+ * Arabic, Hindi, Chinese, emoji, and the euro sign lose data, and accents
+ * become Latin-1 bytes that some readers refuse. Here each character is one
+ * UTF-8 byte, so nothing is lost. Phones and other readers find UTF-8 by
+ * themselves.
+ *
+ * ASCII content stays the same string, so its code does not change.
+ */
+export function toQRByteString(content: string): string {
+  return Array.from(new TextEncoder().encode(content), (byte) =>
+    String.fromCharCode(byte),
+  ).join("");
+}
+
 /** Longest wait for one qr-code-styling render before it counts as failed. */
 export const QR_RENDER_TIMEOUT_MS = 10_000;
 
@@ -248,7 +264,7 @@ export function withTimeout<T>(
  */
 const QR_MAX_DATA_BITS = 23_648;
 
-interface RenderErrorContext {
+export interface RenderErrorContext {
   hasLogo: boolean;
   /** The error correction level ("Scan Reliability" in the generator). */
   level: string;
@@ -262,36 +278,56 @@ function describeError(error: unknown) {
   return "";
 }
 
+/** Why a render failed, for the texts below and for other languages. */
+export type RenderErrorCause =
+  | "saved-content-too-long"
+  | "too-long-with-logo"
+  | "too-long-at-level"
+  | "too-long"
+  | "logo-failed"
+  | "saved-logo-failed";
+
 /**
- * A message for a failed render, or null when the cause is not known.
+ * The cause of a failed render, or null when it is not known.
  * qr-code-styling throws the string "code length overflow. (<needed bits> >
  * <available bits>)" from its constructor when the content does not fit in
  * one QR code at the chosen error correction level. A logo locks the level at
  * H, and the level stays at H after the logo is removed until the user changes
  * it.
  */
-export function getRenderErrorMessage(
+export function getRenderErrorCause(
   error: unknown,
   { hasLogo, level, editable }: RenderErrorContext,
-) {
+): RenderErrorCause | null {
   const overflow = /code length overflow\. \((\d+)>\d+\)/.exec(
     describeError(error),
   );
   if (overflow) {
-    if (!editable) return "This saved content is too long for one QR code.";
+    if (!editable) return "saved-content-too-long";
     const fitsAtLowestLevel = Number(overflow[1]) <= QR_MAX_DATA_BITS;
-    if (fitsAtLowestLevel && hasLogo) {
-      return "This content is too long for a QR code with a logo. Shorten it, or remove the logo and choose a lower Scan Reliability.";
-    }
-    if (fitsAtLowestLevel && level !== "L") {
-      return "This content is too long for one QR code at this Scan Reliability. Shorten it, or choose a lower Scan Reliability.";
-    }
-    return "This content is too long for one QR code. Shorten it.";
+    if (fitsAtLowestLevel && hasLogo) return "too-long-with-logo";
+    if (fitsAtLowestLevel && level !== "L") return "too-long-at-level";
+    return "too-long";
   }
   if (error instanceof QRRenderTimeoutError && hasLogo) {
-    return editable
-      ? "The QR code could not be made with this logo. Choose another image."
-      : "The saved logo of this QR code could not be drawn.";
+    return editable ? "logo-failed" : "saved-logo-failed";
   }
   return null;
+}
+
+const RENDER_ERROR_MESSAGES: Record<RenderErrorCause, string> = {
+  "saved-content-too-long": "This saved content is too long for one QR code.",
+  "too-long-with-logo":
+    "This content is too long for a QR code with a logo. Shorten it, or remove the logo and choose a lower Scan Reliability.",
+  "too-long-at-level":
+    "This content is too long for one QR code at this Scan Reliability. Shorten it, or choose a lower Scan Reliability.",
+  "too-long": "This content is too long for one QR code. Shorten it.",
+  "logo-failed": "The QR code could not be made with this logo. Choose another image.",
+  "saved-logo-failed": "The saved logo of this QR code could not be drawn.",
+};
+
+/** An English message for a failed render, or null when the cause is not known. */
+export function getRenderErrorMessage(error: unknown, context: RenderErrorContext) {
+  const cause = getRenderErrorCause(error, context);
+  return cause && RENDER_ERROR_MESSAGES[cause];
 }

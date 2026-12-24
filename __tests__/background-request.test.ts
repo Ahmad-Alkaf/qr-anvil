@@ -40,6 +40,18 @@ describe("postInBackground", () => {
     await expect(post.done).resolves.toBeUndefined();
   });
 
+  it("gives the answer of the server, and null after a failure", async () => {
+    const answer = (status: number, body: string) => async () => new Response(body, { status });
+    const offline = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const post = (fetcher: typeof fetch) => postInBackground("/a", "{}", fetcher).answer;
+    await expect(post(answer(200, `{"saved":true}`))).resolves.toEqual({ saved: true });
+    await expect(post(answer(500, `{"saved":true}`))).resolves.toBeNull();
+    await expect(post(answer(200, "<p>Login</p>"))).resolves.toBeNull();
+    await expect(post(offline)).resolves.toBeNull();
+  });
+
   it("sends a body above the budget as a normal request", async () => {
     const fetcher = okFetch();
     const atLimit = postInBackground("/a", "x".repeat(KEEPALIVE_BUDGET_BYTES), fetcher);

@@ -3,25 +3,49 @@
 import { useEffect, useRef, useState } from "react";
 import { QrCode, BarChart3, Palette, Zap } from "lucide-react";
 
-const features = [
-  {
-    icon: Zap,
-    title: "Instant Generation",
-    description: "Create QR codes in seconds with a live preview",
-  },
-  {
-    icon: Palette,
-    title: "Make It Yours",
-    description: "Choose colors and patterns that match your style",
-  },
-  {
-    icon: BarChart3,
-    title: "See What Gets Scanned",
-    description: "View scan totals, places, devices, and times",
-  },
-];
+export interface AuthPageText {
+  intro: string;
+  /** The highlighted end of the introduction. */
+  introHighlight: string;
+  /** In the sequence of the icons: speed, design, scans. */
+  features: readonly [Feature, Feature, Feature];
+  note: string;
+}
 
-export function AuthPageLayout({ children }: { children: React.ReactNode }) {
+interface Feature {
+  title: string;
+  description: string;
+}
+
+const FEATURE_ICONS = [Zap, Palette, BarChart3];
+
+const ENGLISH_TEXT: AuthPageText = {
+  intro: "Make useful QR codes for anything you share.",
+  introHighlight: "Free for everyone.",
+  features: [
+    {
+      title: "Instant Generation",
+      description: "Create QR codes in seconds with a live preview",
+    },
+    {
+      title: "Make It Yours",
+      description: "Choose colors and patterns that match your style",
+    },
+    {
+      title: "See What Gets Scanned",
+      description: "View scan totals, places, devices, and times",
+    },
+  ],
+  note: "No credit card. No hidden fees.",
+};
+
+export function AuthPageLayout({
+  children,
+  text = ENGLISH_TEXT,
+}: {
+  children: React.ReactNode;
+  text?: AuthPageText;
+}) {
   const formRef = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -72,26 +96,25 @@ export function AuthPageLayout({ children }: { children: React.ReactNode }) {
         <div className="relative flex h-full flex-col justify-between p-10 xl:p-14">
           <div>
             <p className="mt-4 max-w-sm text-lg font-medium leading-relaxed text-gray-300">
-              Make useful QR codes for anything you share.{" "}
-              <span className="text-primary-light">Free for everyone.</span>
+              {text.intro} <span className="text-primary-light">{text.introHighlight}</span>
             </p>
           </div>
 
           <div className="space-y-4">
-            {features.map((feature) => (
+            {FEATURE_ICONS.map((Icon, index) => (
               <div
-                key={feature.title}
+                key={index}
                 className="group flex items-start gap-4 rounded-2xl border border-white/6 bg-white/3 p-4 backdrop-blur-sm transition-colors hover:border-primary/20 hover:bg-white/5"
               >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-                  <feature.icon className="h-5 w-5" />
+                  <Icon className="h-5 w-5" />
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold text-white">
-                    {feature.title}
+                    {text.features[index].title}
                   </h3>
                   <p className="mt-0.5 text-sm leading-relaxed text-gray-400">
-                    {feature.description}
+                    {text.features[index].description}
                   </p>
                 </div>
               </div>
@@ -100,9 +123,7 @@ export function AuthPageLayout({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-3 text-gray-500">
             <QrCode className="h-4 w-4 text-primary/40" />
-            <span className="text-xs tracking-wide">
-              No credit card. No hidden fees.
-            </span>
+            <span className="text-xs tracking-wide">{text.note}</span>
           </div>
         </div>
       </div>

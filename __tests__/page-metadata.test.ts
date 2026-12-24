@@ -10,10 +10,10 @@ vi.mock("@/lib/stats", () => ({
 }));
 
 const PAGES: { path: string; load: () => Promise<{ metadata: Metadata }> }[] = [
-  { path: "/about", load: () => import("@/app/about/page") },
-  { path: "/support", load: () => import("@/app/support/page") },
-  { path: "/privacy", load: () => import("@/app/privacy/page") },
-  { path: "/terms", load: () => import("@/app/terms/page") },
+  { path: "/about", load: () => import("@/app/(en)/about/page") },
+  { path: "/support", load: () => import("@/app/(en)/support/page") },
+  { path: "/privacy", load: () => import("@/app/(en)/privacy/page") },
+  { path: "/terms", load: () => import("@/app/(en)/terms/page") },
 ];
 
 describe("static page metadata", () => {

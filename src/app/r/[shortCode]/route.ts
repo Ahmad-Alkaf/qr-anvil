@@ -1,20 +1,15 @@
 import { NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { anonymizeIp, getClientIp, getGeo } from "@/lib/request";
-import { SITE_NAME, SITE_URL } from "@/lib/constants";
+import { getPageLanguage } from "@/lib/accept-language";
 import { getReservedRedirect } from "@/lib/tracked-reservation";
+import { getNotFoundHtml } from "./not-found-page";
 
 export const dynamic = "force-dynamic";
 
-/** Small self-contained page shown to people who scan a deleted or unknown code. */
-function notFoundPage(): NextResponse {
-  const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>QR code not found | ${SITE_NAME}</title>
-<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#030712;color:#e5e7eb;text-align:center;padding:24px}
-h1{font-size:1.5rem;margin:0 0 8px}p{color:#9ca3af;margin:0 0 20px}a{color:#C45B28;font-weight:600;text-decoration:none}</style></head>
-<body><div><h1>This QR code is no longer active</h1><p>The link behind it was removed or never existed.</p><a href="${SITE_URL}">Create your own QR code with ${SITE_NAME}</a></div></body></html>`;
-  return new NextResponse(html, {
+function notFoundPage(req: Request): NextResponse {
+  const language = getPageLanguage(req.headers.get("accept-language"));
+  return new NextResponse(getNotFoundHtml(language), {
     status: 404,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
@@ -52,7 +47,7 @@ export async function GET(
 
   // Only allow http(s) redirects to prevent open redirects to javascript:, data:, etc.
   const dest = qr?.destinationUrl;
-  if (!qr || !dest || !/^https?:\/\//i.test(dest)) return notFoundPage();
+  if (!qr || !dest || !/^https?:\/\//i.test(dest)) return notFoundPage(req);
 
   // Log the scan after the response is sent so the redirect is not delayed.
   const headers = new Headers(req.headers);
