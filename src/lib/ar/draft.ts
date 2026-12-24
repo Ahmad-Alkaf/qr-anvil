@@ -112,7 +112,7 @@ const draftSchema = z.object({
   work: savedWorkSchema,
 });
 
-type DraftStorage = NonNullable<ReturnType<typeof getSessionStorage>>;
+export type DraftStorage = NonNullable<ReturnType<typeof getSessionStorage>>;
 
 export function saveDraft(
   storage: DraftStorage,
@@ -135,6 +135,28 @@ export function saveDraft(
   } catch {
     // Without storage the sign-in still works; the user enters the work again.
   }
+}
+
+interface LastWork {
+  work: GeneratorWork;
+  userId: UserId;
+  /** The work is already an editable code of the account. */
+  isSaved: boolean;
+  isSigningOut: boolean;
+  /** The draft in the storage is not read yet, or it waits for its user. */
+  isDraftWaiting: boolean;
+}
+
+/** Call it when the page or the generator goes away. It keeps the work for the
+ * way through the sign-in, and it removes work that must not come back. */
+export function leaveWork(storage: DraftStorage, last: LastWork) {
+  if (last.isSaved || last.isSigningOut) {
+    clearDraft(storage);
+    return;
+  }
+  // The empty work must not replace the draft that waits.
+  if (last.isDraftWaiting && last.work === EMPTY_WORK) return;
+  saveDraft(storage, last.work, last.userId);
 }
 
 export function clearDraft(storage: DraftStorage) {

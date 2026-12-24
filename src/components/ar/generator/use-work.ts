@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Account } from "@/lib/ar/account";
 import {
-  clearDraft,
   EMPTY_WORK,
-  saveDraft,
+  leaveWork,
   takeDraft,
   type GeneratorWork,
 } from "@/lib/ar/draft";
@@ -40,12 +39,11 @@ function readEarlyInput(): Pick<GeneratorWork, "type"> & { link: string } {
 export function useWork({ userId, isSigningOut }: Account, isSaved: boolean) {
   const [work, setWork] = useState<GeneratorWork>(EMPTY_WORK);
   const [isDraftHidden, setIsDraftHidden] = useState(false);
-  const mustForget = isSaved || isSigningOut;
-  const latest = useRef({ work, userId, mustForget });
+  const latest = useRef({ work, userId, isSaved, isSigningOut });
   const isRestored = useRef(false);
 
   useEffect(() => {
-    latest.current = { work, userId, mustForget };
+    latest.current = { work, userId, isSaved, isSigningOut };
   });
 
   // The draft is read after the first frame, so the first render is the same
@@ -89,14 +87,7 @@ export function useWork({ userId, isSigningOut }: Account, isSaved: boolean) {
     const save = () => {
       const storage = getSessionStorage();
       if (!storage) return;
-      const { work: lastWork, userId: owner, mustForget: isForgotten } = latest.current;
-      if (isForgotten) {
-        clearDraft(storage);
-        return;
-      }
-      // Before the draft is read, the empty work must not replace it.
-      if (!isRestored.current && lastWork === EMPTY_WORK) return;
-      saveDraft(storage, lastWork, owner);
+      leaveWork(storage, { ...latest.current, isDraftWaiting: !isRestored.current });
     };
     window.addEventListener("pagehide", save);
     return () => {

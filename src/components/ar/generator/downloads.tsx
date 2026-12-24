@@ -1,12 +1,12 @@
 import { CheckCircle2, FileCode2, FileImage, FileText, Loader2, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import type { FileTarget, LastFile } from "@/lib/ar/code-files";
 import { AR_CODES_PATH } from "@/lib/ar/paths";
 import type { DownloadFormat } from "@/lib/qr-export";
 import { canSharePicture, isMobileSafari } from "@/lib/share-picture";
 import { cn } from "@/lib/utils";
 import { linkClass, primaryButtonClass } from "../styles";
-import type { FileTarget, LastFile } from "./use-code-files";
 
 const FORMATS = [
   {

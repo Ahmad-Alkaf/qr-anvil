@@ -17,7 +17,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Account } from "@/lib/ar/account";
+import { getNextVisit, type Account } from "@/lib/ar/account";
 import {
   ApiError,
   countEditableCode,
@@ -27,6 +27,7 @@ import {
   type GeneratePayload,
   type Reservation,
 } from "@/lib/ar/api";
+import type { CurrentCode } from "@/lib/ar/code-files";
 import { DesignSaver, type DesignSaveState } from "@/lib/ar/design-saver";
 import { EMPTY_WORK, withLogo, type Design, type GeneratorWork } from "@/lib/ar/draft";
 import {
@@ -53,7 +54,7 @@ import { Downloads, FileNote } from "./downloads";
 import { Preview } from "./preview";
 import { PrintWidth } from "./print-width";
 import { RadioTiles, type RadioTile } from "./radio-tiles";
-import { useCodeFiles, type CurrentCode } from "./use-code-files";
+import { useCodeFiles } from "./use-code-files";
 import { useDesignSaver } from "./use-design-saver";
 import { useLogo } from "./use-logo";
 import { useWork } from "./use-work";
@@ -97,15 +98,12 @@ interface ActionError {
   needsSignIn?: boolean;
 }
 
-/** Starts again when a signed-in user signs out or changes, or when the session
- * ends, so the next user does not see the work. A sign-in keeps the work. */
+/** Starts again with each new visit, so the next user does not see the work. */
 export function ArabicGenerator() {
   const account = useAccount();
-  const { userId } = account;
-  const [visit, setVisit] = useState({ userId, number: 0 });
-  if (userId !== undefined && userId !== visit.userId) {
-    setVisit({ userId, number: visit.userId ? visit.number + 1 : visit.number });
-  }
+  const [visit, setVisit] = useState({ userId: account.userId, number: 0 });
+  const next = getNextVisit(visit, account.userId);
+  if (next !== visit) setVisit(next);
   return <Generator key={visit.number} account={account} />;
 }
 

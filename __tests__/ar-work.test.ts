@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getAccount } from "@/lib/ar/account";
+import { getAccount, getNextVisit } from "@/lib/ar/account";
 import {
   ApiError,
   createCodeRecorder,
@@ -15,6 +15,7 @@ import {
   AR_DRAFT_MAX_AGE_MS,
   DEFAULT_DESIGN,
   EMPTY_WORK,
+  leaveWork,
   saveDraft,
   takeDraft,
   withLogo,
@@ -22,7 +23,7 @@ import {
 } from "@/lib/ar/draft";
 import { getFormContent } from "@/lib/ar/form";
 import { getPrintWidth } from "@/lib/ar/print-width";
-import { onSignOutElsewhere, tellSignOut } from "@/lib/ar/sign-out-signal";
+import { forgetWorkEverywhere, onSignOutElsewhere } from "@/lib/ar/sign-out-signal";
 import { getTrackableDestination, qrGenerateSchema, qrPatchSchema } from "@/lib/qr";
 import { memoryStorage } from "./helpers/memory-storage";
 
@@ -126,8 +127,44 @@ describe("draft of the Arabic generator", () => {
   });
 });
 
-describe("the sign-out signal", () => {
-  it("reaches the other tabs until they stop to listen", async () => {
+describe("leaveWork", () => {
+  const leave = (changes: Partial<Parameters<typeof leaveWork>[1]>) => {
+    const storage = memoryStorage({ [AR_DRAFT_KEY]: "an earlier draft" });
+    const last = {
+      work: WORK,
+      userId: "user-1",
+      isSaved: false,
+      isSigningOut: false,
+      isDraftWaiting: false,
+    };
+    leaveWork(storage, { ...last, ...changes });
+    return storage;
+  };
+
+  it("keeps the work for the same user", () => {
+    expect(takeDraft(leave({}), "user-1")).toEqual(WORK);
+    expect(takeDraft(leave({}), "user-2")).toBeNull();
+  });
+
+  it.each([
+    ["at a sign-out", { isSigningOut: true }],
+    ["when it is already a saved code", { isSaved: true }],
+    ["when the user removed all of it", { work: EMPTY_WORK }],
+  ])("keeps nothing %s", (_name, changes) => {
+    expect(leave(changes).data.size).toBe(0);
+  });
+
+  it("does not replace a draft that waits with the empty work", () => {
+    const storage = leave({ work: EMPTY_WORK, isDraftWaiting: true });
+    expect(storage.data.get(AR_DRAFT_KEY)).toBe("an earlier draft");
+    expect(takeDraft(leave({ isDraftWaiting: true }), "user-1")).toEqual(WORK);
+  });
+});
+
+describe("a sign-out", () => {
+  it("removes the draft, and reaches the other tabs until they stop to listen", async () => {
+    const storage = memoryStorage();
+    saveDraft(storage, WORK, "user-1", NOW);
     const stopped = vi.fn();
     onSignOutElsewhere(stopped)();
     await new Promise<void>((resolve) => {
@@ -135,8 +172,9 @@ describe("the sign-out signal", () => {
         stop();
         resolve();
       });
-      tellSignOut();
+      forgetWorkEverywhere(storage);
     });
+    expect(storage.data.size).toBe(0);
     expect(stopped).not.toHaveBeenCalled();
   });
 });
@@ -167,6 +205,27 @@ describe("getAccount", () => {
     expect(getAccount({ isLoaded: true, userId: "user-1" }, null, true).state).toBe(
       "signed-in",
     );
+  });
+});
+
+describe("getNextVisit", () => {
+  const number = (userId: string | null | undefined, next: string | null | undefined) =>
+    getNextVisit({ userId, number: 1 }, next).number;
+
+  it("starts a new visit when the user signs out, changes, or loses the session", () => {
+    expect(getNextVisit({ userId: "user-1", number: 1 }, null)).toEqual({
+      userId: null,
+      number: 2,
+    });
+    expect(number("user-1", "user-2")).toBe(2);
+  });
+
+  it("continues the visit at a sign-in and while Clerk does not answer", () => {
+    expect(number(null, "user-1")).toBe(1);
+    expect(number(undefined, "user-1")).toBe(1);
+    const visit = { userId: "user-1", number: 1 };
+    expect(getNextVisit(visit, undefined)).toBe(visit);
+    expect(getNextVisit(visit, "user-1")).toBe(visit);
   });
 });
 

@@ -13,7 +13,7 @@ import {
   AR_SIGN_IN_PATH,
   getEnglishPath,
 } from "@/lib/ar/paths";
-import { onSignOutElsewhere, tellSignOut } from "@/lib/ar/sign-out-signal";
+import { forgetWorkEverywhere, onSignOutElsewhere } from "@/lib/ar/sign-out-signal";
 import { getSessionStorage } from "@/lib/generator-draft";
 import { getSignInHref } from "@/lib/sign-in";
 import { useAccount } from "./use-account";
@@ -30,12 +30,8 @@ export function ArabicHeader() {
   const { state, isSigningOut } = useAccount();
   const pathname = usePathname();
 
-  // The next person at this device must not get the work of this user, in this
-  // tab and in the other tabs.
   useEffect(() => {
-    if (!isSigningOut) return;
-    forgetDraft();
-    tellSignOut();
+    if (isSigningOut) forgetWorkEverywhere(getSessionStorage());
   }, [isSigningOut]);
   useEffect(() => onSignOutElsewhere(forgetDraft), []);
 

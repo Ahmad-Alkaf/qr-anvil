@@ -40,3 +40,19 @@ export function getAccount(
     isSigningOut: lastUserId !== null,
   };
 }
+
+/** The time that one person uses the page. */
+export interface Visit {
+  userId: UserId;
+  number: number;
+}
+
+/**
+ * The visit gets another number when a signed-in user signs out or changes, or
+ * when the session ends. A sign-in continues the visit. While Clerk does not
+ * answer, nothing changes.
+ */
+export function getNextVisit(visit: Visit, userId: UserId): Visit {
+  if (userId === undefined || userId === visit.userId) return visit;
+  return { userId, number: visit.userId ? visit.number + 1 : visit.number };
+}
