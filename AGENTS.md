@@ -7,6 +7,7 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 ### Key flows
 
 - **QR generation is client-side.** The `qr-code-styling` library renders QR codes in the browser (canvas/SVG). The server API (`/api/qr/generate`) only persists metadata and, for tracked QR codes, generates a short code. It does NOT generate images.
+- **Content is UTF-8.** `qr-code-styling` writes only the low byte of each character, so each caller gives it `toQRByteString(content)` (`src/lib/qr-styling-options.ts`). ASCII content stays the same.
 - **Direct vs Tracked QR codes.** Direct QR encodes content directly (no server round-trip needed for the data). Tracked QR encodes a redirect URL (`/r/[shortCode]`) that goes through the server, enabling scan analytics and editable destinations.
 - **Redirect route** at `src/app/r/[shortCode]/route.ts` handles tracked QR scans: looks up destination, 302-redirects, then logs scan data with `after()` (geo from Cloudflare or Vercel headers via `src/lib/request.ts`, UA parsing, truncated IP).
 - **Download formats:** PNG/SVG generated client-side via `qr-code-styling`, PDF wraps a PNG using `pdf-lib` — all in the browser (`src/lib/qr-export.ts`).
@@ -20,7 +21,7 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 
 ### Tests
 
-`npm test` runs Vitest on `__tests__/` (QR data builder, request helpers, short codes). Add a test when you change `src/lib/qr.ts` or `src/lib/request.ts`.
+`npm test` runs Vitest on `__tests__/` (QR data builder, request helpers, short codes). `__tests__/qr-export-content.test.ts` renders SVG files and reads them back with a decoder. Add a test when you change `src/lib/qr.ts` or `src/lib/request.ts`.
 
 ### Brand
 

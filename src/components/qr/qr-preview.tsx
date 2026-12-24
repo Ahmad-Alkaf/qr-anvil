@@ -9,12 +9,8 @@ import {
   type QRCornerSquareType,
   type QRCornerDotType,
 } from "@/lib/qr";
-import {
-  applySmoothLogoSize,
-  getLogoOptions,
-  getRenderErrorMessage,
-  withTimeout,
-} from "@/lib/qr-styling-options";
+import { drawPreview } from "@/lib/qr-preview-render";
+import { getRenderErrorMessage } from "@/lib/qr-styling-options";
 import { beginPreviewFade } from "@/lib/qr-preview-transition";
 import { cn } from "@/lib/utils";
 
@@ -87,38 +83,28 @@ export function QRPreview({
     nextFrame.style.width = `${size}px`;
     nextFrame.style.height = `${size}px`;
 
-    // The constructor runs inside the promise chain: it throws when the
-    // content does not fit in one QR code, and that must reach the catch, not
-    // break the page.
+    // Content that does not fit in one QR code must reach the catch, not break
+    // the page.
     void Promise.resolve()
       .then(() => {
         if (cancelled) return;
-        const qr = new QRStyling({
-          width: size,
-          height: size,
-          type: "svg",
-          data: value,
-          margin: 4,
-          dotsOptions: { color: fgColor, type: dotType },
-          cornersSquareOptions: { color: fgColor, type: cornerSquareType },
-          cornersDotOptions: { color: fgColor, type: cornerDotType },
-          backgroundOptions: { color: bgColor },
-          qrOptions: { errorCorrectionLevel: level },
-          ...getLogoOptions(logoImage),
+        return drawPreview(QRStyling, nextFrame, {
+          value,
+          size,
+          fgColor,
+          bgColor,
+          level,
+          dotType,
+          cornerSquareType,
+          cornerDotType,
+          logoImage,
+          logoSize,
+          logoMargin,
+          logoOverscan,
         });
-        qr.append(nextFrame);
-        return withTimeout(qr.getRawData("svg"));
       })
       .then(() => {
         if (cancelled) return;
-        const svg = nextFrame.querySelector("svg");
-        if (svg && logoImage) {
-          applySmoothLogoSize(svg, {
-            logoSize,
-            logoMargin,
-            logoOverscan,
-          });
-        }
         transition.commit(nextFrame);
         setFailure(null);
       })

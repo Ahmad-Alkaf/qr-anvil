@@ -212,6 +212,22 @@ export function getLogoOptions(logoImage: string | null | undefined) {
   };
 }
 
+/**
+ * The text that qr-code-styling must get so that the code holds `content` in
+ * UTF-8. The library writes only the low byte of each character: without this,
+ * Arabic, Hindi, Chinese, emoji, and the euro sign lose data, and accents
+ * become Latin-1 bytes that some readers refuse. Here each character is one
+ * UTF-8 byte, so nothing is lost. Phones and other readers find UTF-8 by
+ * themselves.
+ *
+ * ASCII content stays the same string, so its code does not change.
+ */
+export function toQRByteString(content: string): string {
+  return Array.from(new TextEncoder().encode(content), (byte) =>
+    String.fromCharCode(byte),
+  ).join("");
+}
+
 /** Longest wait for one qr-code-styling render before it counts as failed. */
 export const QR_RENDER_TIMEOUT_MS = 10_000;
 
