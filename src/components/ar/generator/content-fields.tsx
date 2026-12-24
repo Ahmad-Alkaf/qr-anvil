@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   readWifiPassword,
   type ArQRType,
@@ -17,6 +17,7 @@ import {
   PHONE_COUNTRIES,
 } from "@/lib/ar/phone";
 import { MAX_CONTENT_LENGTH } from "@/lib/qr";
+import { isTouchDevice } from "@/lib/touch-device";
 import { cn } from "@/lib/utils";
 import { Address } from "../address";
 import { inputClass, linkClass, secondaryButtonClass } from "../styles";
@@ -87,10 +88,12 @@ function LinkField(props: ContentFieldsProps) {
   const id = MAIN_FIELD_ID.URL;
   const problem = getProblemText(props);
   const { found, accounts = [] } = content.status === "invalid" ? content : {};
+  const block = useRef<HTMLDivElement>(null);
   const accept = (address: string) => {
     onChange({ link: address });
-    // The button that the user pressed goes away.
-    document.getElementById(id)?.focus();
+    // The button that the user pressed goes away. On a touch device the focus
+    // stays out of the field, because the keyboard would cover the code.
+    (isTouchDevice() ? block.current : document.getElementById(id))?.focus();
   };
   const error = problem && (
     <>
@@ -125,7 +128,7 @@ function LinkField(props: ContentFieldsProps) {
   const isFile = content.status === "ok" && isSharedFile(content.content);
   const isFileName = content.status === "invalid" && content.problem === "file-name";
   return (
-    <div>
+    <div ref={block} tabIndex={-1} className="outline-none">
       <Field
         id={id}
         label="الرابط"
