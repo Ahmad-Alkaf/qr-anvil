@@ -74,7 +74,7 @@ export async function renderQRBlob(options: RenderOptions): Promise<Blob> {
     });
   }
 
-  if (options.format === "pdf" && options.isVectorPdf) {
+  if (options.format === "pdf" && options.isVectorPdf !== false) {
     const { createVectorPdf } = await import("./qr-pdf");
     return createVectorPdf(svg, options.logoImage);
   }
