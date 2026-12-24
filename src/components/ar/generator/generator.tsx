@@ -69,7 +69,7 @@ const MODE_TILES: readonly RadioTile<"normal" | "editable">[] = [
   {
     value: "normal",
     label: "باركود عادي",
-    description: "يفتح الرابط مباشرة، وبدون حساب.",
+    description: "يفتح الرابط مباشرة، بدون حساب، ولا ينتهي.",
     icon: Zap,
   },
   {

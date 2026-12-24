@@ -11,7 +11,7 @@ import { AR_DESCRIPTION, AR_FAQS, AR_HEADING, AR_STEPS, AR_TITLE } from "./conte
 import { AR_HOME_PATH } from "./paths";
 
 /** Date the text of the Arabic page last changed. */
-export const AR_LAST_MODIFIED = new Date("2026-12-23");
+export const AR_LAST_MODIFIED = new Date("2026-12-24");
 
 /** The languages of the main page, for the sitemap. */
 export const HOME_LANGUAGES = {

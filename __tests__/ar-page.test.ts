@@ -36,6 +36,16 @@ describe("Arabic page", () => {
     expect(get("FAQPage")?.mainEntity).toHaveLength(AR_FAQS.length);
   });
 
+  it("answers with the words that people search", () => {
+    const questions = AR_FAQS.map(({ q }) => q);
+    expect(questions).toContain("ما الفرق بين الباركود الثابت والباركود الديناميكي؟");
+    expect(questions).toContain("هل الباركود هو نفسه رمز QR؟");
+    const text = JSON.stringify(arabicHomeJsonLd());
+    for (const word of ["الديناميكي", "المتغيّر", "الثابت", "كيو آر كود"]) {
+      expect(text).toContain(word);
+    }
+  });
+
   it("makes no claim against other products", () => {
     const text = JSON.stringify([AR_DESCRIPTION, AR_STEPS, AR_COMPARISON, AR_FAQS]);
     expect(text).not.toMatch(/الأفضل|أفضل موقع|الأسرع|الأول|رقم 1/);

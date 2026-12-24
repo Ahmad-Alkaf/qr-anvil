@@ -42,7 +42,7 @@ describe("sitemap", () => {
         continue;
       }
       if (path === "/ar") {
-        expect(new Date(lastModified as string | Date).toISOString()).toBe("2026-12-23T00:00:00.000Z");
+        expect(new Date(lastModified as string | Date).toISOString()).toBe("2026-12-24T00:00:00.000Z");
         continue;
       }
       const guideDates: Record<string, string> = {
