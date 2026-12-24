@@ -103,7 +103,6 @@ export function useCodeFiles({ type, design, logo, isSignedIn, onError }: CodeFi
       logoSize: design.logoSize,
       logoMargin: design.logoMargin,
       logoOverscan: design.logoOverscan,
-      isVectorPdf: true,
     });
   const showError = (error: unknown) =>
     onError(

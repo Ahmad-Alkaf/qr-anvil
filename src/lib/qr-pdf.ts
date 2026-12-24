@@ -28,8 +28,24 @@ import { readCodeShapes, type PathStep, type Rect } from "./svg-shapes";
  * 600 units is 21 cm wide. */
 const PADDING = 40;
 
-/** A PDF that holds the PNG picture of the code. */
-export async function createPicturePdf(pngBlob: Blob): Promise<Blob> {
+/**
+ * The PDF of a code: with its shapes, and when that does not work, with its
+ * PNG picture. A file that is less sharp is better than no file.
+ */
+export async function createPdf(
+  svg: SVGSVGElement,
+  logoImage: string | null | undefined,
+  drawPng: () => Promise<Blob>,
+): Promise<Blob> {
+  try {
+    return await createVectorPdf(svg, logoImage);
+  } catch (error) {
+    console.error("The PDF holds a picture, because its shapes failed.", error);
+    return createPicturePdf(await drawPng());
+  }
+}
+
+async function createPicturePdf(pngBlob: Blob): Promise<Blob> {
   const pdfDoc = await PDFDocument.create();
   const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
   const pngImage = await pdfDoc.embedPng(pngBytes);
@@ -45,9 +61,9 @@ export async function createPicturePdf(pngBlob: Blob): Promise<Blob> {
   return toBlob(pdfDoc);
 }
 
-/** A PDF with the shapes of the SVG, so the code is sharp at each print size.
- * The logo is a picture with its own resolution. */
-export async function createVectorPdf(
+/** The shapes of the SVG are sharp at each print size. The logo is a picture
+ * with its own resolution. */
+async function createVectorPdf(
   svg: SVGSVGElement,
   logoImage: string | null | undefined,
 ): Promise<Blob> {

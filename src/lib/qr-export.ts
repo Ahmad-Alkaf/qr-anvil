@@ -36,8 +36,6 @@ export interface RenderOptions {
   logoMargin?: number;
   logoOverscan?: number;
   size?: number;
-  /** A PDF with sharp shapes for each print size, not with one picture. */
-  isVectorPdf?: boolean;
 }
 
 export async function renderQRBlob(options: RenderOptions): Promise<Blob> {
@@ -74,19 +72,13 @@ export async function renderQRBlob(options: RenderOptions): Promise<Blob> {
     });
   }
 
-  if (options.format === "pdf" && options.isVectorPdf !== false) {
-    const { createVectorPdf } = await import("./qr-pdf");
-    return createVectorPdf(svg, options.logoImage);
-  }
+  if (options.format === "svg") return serializeSvg(svg);
 
-  const svgBlob = serializeSvg(svg);
-  if (options.format === "svg") return svgBlob;
+  const drawPng = () => createPngFromSvg(serializeSvg(svg), size);
+  if (options.format === "png") return drawPng();
 
-  const png = await createPngFromSvg(svgBlob, size);
-  if (options.format === "png") return png;
-
-  const { createPicturePdf } = await import("./qr-pdf");
-  return createPicturePdf(png);
+  const { createPdf } = await import("./qr-pdf");
+  return createPdf(svg, options.logoImage, drawPng);
 }
 
 function serializeSvg(svg: SVGSVGElement): Blob {

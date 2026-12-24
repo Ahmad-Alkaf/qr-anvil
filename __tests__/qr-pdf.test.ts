@@ -9,6 +9,7 @@ import {
   type QRDotType,
 } from "@/lib/qr";
 import { renderQRBlob, type RenderOptions } from "@/lib/qr-export";
+import { createPdf } from "@/lib/qr-pdf";
 import { decodeQRImage } from "./helpers/decode-qr";
 import { pdfToSvg } from "./helpers/pdf-to-svg";
 import { svgDomGlobals } from "./helpers/svg-dom";
@@ -33,7 +34,7 @@ async function renderFiles(options: Partial<RenderOptions> = {}) {
   const read = async (blob: Blob) => Buffer.from(await blob.arrayBuffer());
   const code = { ...CODE, ...options };
   const svg = await read(await renderQRBlob({ ...code, format: "svg" }));
-  const pdf = await read(await renderQRBlob({ ...code, format: "pdf", isVectorPdf: true }));
+  const pdf = await read(await renderQRBlob({ ...code, format: "pdf" }));
   return { svg, pdf, page: await pdfToSvg(pdf) };
 }
 
@@ -125,5 +126,23 @@ describe("the vector PDF", () => {
     const { pdf, page } = await renderFiles({ data, errorCorrection: "L" });
     expect(await decodeQRImage(Buffer.from(page.svg))).toBe(data);
     expect(pdf.length).toBeLessThan(400_000);
+  });
+});
+
+describe("the PDF when the shapes fail", () => {
+  it("holds the picture, and does not hide the error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const picture = await sharp({
+      create: { width: 600, height: 600, channels: 3, background: "#0a5" },
+    })
+      .png()
+      .toBuffer();
+    const brokenSvg = { querySelector: () => null } as unknown as SVGSVGElement;
+    const pdf = await createPdf(brokenSvg, null, async () => new Blob([new Uint8Array(picture)]));
+    const page = await pdfToSvg(Buffer.from(await pdf.arrayBuffer()));
+    expect(page.pictures).toMatchObject([{ width: 600, height: 600 }]);
+    expect(page.fills).toBe(0);
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 });

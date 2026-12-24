@@ -26,7 +26,6 @@ interface CodeDownloadsProps {
   /** The English preview text when it is not set. */
   previewText?: QRPreviewText;
   describeError: (error: unknown, context: RenderErrorContext) => string;
-  isVectorPdf?: boolean;
 }
 
 const FORMATS: { format: DownloadFormat; label: string }[] = [
@@ -36,12 +35,7 @@ const FORMATS: { format: DownloadFormat; label: string }[] = [
 ];
 
 /** The preview of a saved code, and its files. */
-export function CodeDownloads({
-  code,
-  previewText,
-  describeError,
-  isVectorPdf,
-}: CodeDownloadsProps) {
+export function CodeDownloads({ code, previewText, describeError }: CodeDownloadsProps) {
   const [downloading, setDownloading] = useState<DownloadFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { qrData, fgColor, bgColor, errorCorrection, style, logoImage } = code;
@@ -59,7 +53,6 @@ export function CodeDownloads({
         errorCorrection,
         logoImage,
         ...style,
-        isVectorPdf,
       });
       downloadBlob(blob, `qr-anvil-${code.type.toLowerCase()}.${format}`);
     } catch (renderError) {

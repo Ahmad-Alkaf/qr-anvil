@@ -65,7 +65,6 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
         code={props}
         previewText={AR_PREVIEW_TEXT}
         describeError={describeRenderError}
-        isVectorPdf
       />
       <CodeForm
         id={props.id}
