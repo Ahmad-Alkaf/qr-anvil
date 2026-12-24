@@ -1,7 +1,7 @@
 import { isOwnShortLink, MAX_CONTENT_LENGTH, type QRTypeValue } from "@/lib/qr";
 import { toLatinDigits, trimDirectionMarks } from "./input";
 import { parseLink, type LinkProblem } from "./link";
-import { DEFAULT_PHONE_COUNTRY, OTHER_COUNTRY, parsePhone } from "./phone";
+import { getLocalPhoneCountry, OTHER_COUNTRY, parsePhone } from "./phone";
 
 /** The types of the Arabic generator, in the sequence of the tabs. */
 export const AR_QR_TYPES = ["URL", "WIFI", "WHATSAPP", "PLAIN_TEXT"] as const;
@@ -16,6 +16,7 @@ export interface ContentForm {
   wifiPassword: string;
   wifiSecurity: WifiSecurity;
   wifiHidden: boolean;
+  /** Empty until the user selects one: see `withPhoneCountry`. */
   phoneCountry: string;
   phone: string;
   message: string;
@@ -28,11 +29,17 @@ export const EMPTY_FORM: ContentForm = {
   wifiPassword: "",
   wifiSecurity: "WPA",
   wifiHidden: false,
-  phoneCountry: DEFAULT_PHONE_COUNTRY,
+  phoneCountry: "",
   phone: "",
   message: "",
   text: "",
 };
+
+/** The form with the country of the device while the user has not selected one.
+ * The server does not know that country, so do not use it in the first render. */
+export function withPhoneCountry(form: ContentForm): ContentForm {
+  return form.phoneCountry ? form : { ...form, phoneCountry: getLocalPhoneCountry() };
+}
 
 export type FormProblem =
   | LinkProblem

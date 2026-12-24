@@ -6,13 +6,14 @@ import {
   EMPTY_FORM,
   getFormContent,
   readWifiPassword,
+  withPhoneCountry,
   type ContentForm,
 } from "@/lib/ar/form";
 import { trimDirectionMarks } from "@/lib/ar/input";
 import { getAddressParts, parseLink, toReadableAddress } from "@/lib/ar/link";
 import { COLOR_PROBLEM_TEXT, FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
 import {
-  DEFAULT_PHONE_COUNTRY,
+  getLocalPhoneCountry,
   OTHER_COUNTRY,
   parsePhone,
   PHONE_COUNTRIES,
@@ -268,6 +269,40 @@ describe("parsePhone", () => {
   });
 });
 
+describe("getLocalPhoneCountry", () => {
+  it.each([
+    ["Asia/Riyadh", "966"],
+    ["Asia/Dubai", "971"],
+    ["Asia/Kuwait", "965"],
+    ["Asia/Hebron", "970"],
+    ["Africa/Cairo", "20"],
+    ["Indian/Comoro", "269"],
+    ["Europe/London", "966"],
+    ["UTC", "966"],
+  ])("selects in %s the country %s", (timeZone, code) => {
+    expect(getLocalPhoneCountry(timeZone)).toBe(code);
+  });
+
+  it("knows a time zone of each country, by the name that browsers give", () => {
+    for (const { code, timeZones } of PHONE_COUNTRIES) {
+      expect(timeZones.length, code).toBeGreaterThan(0);
+      for (const timeZone of timeZones) {
+        const options = Intl.DateTimeFormat("en", { timeZone }).resolvedOptions();
+        expect(options.timeZone).toBe(timeZone);
+        expect(getLocalPhoneCountry(timeZone)).toBe(code);
+      }
+    }
+  });
+});
+
+describe("withPhoneCountry", () => {
+  it("does not change the country that the user selected", () => {
+    const form = { ...EMPTY_FORM, phoneCountry: OTHER_COUNTRY };
+    expect(withPhoneCountry(form)).toBe(form);
+    expect(withPhoneCountry(EMPTY_FORM).phoneCountry).toBe(getLocalPhoneCountry());
+  });
+});
+
 describe("getFormContent", () => {
   it.each(AR_QR_TYPES)("is empty for an empty %s form", (type) => {
     expect(getFormContent(type, EMPTY_FORM)).toEqual({ status: "empty" });
@@ -284,7 +319,12 @@ describe("getFormContent", () => {
       "أهلًا بكم\nالطابق 2",
     );
     expect(
-      read("WHATSAPP", { ...EMPTY_FORM, phone: "0501234567", message: "أريد حجز طاولة" }),
+      read("WHATSAPP", {
+        ...EMPTY_FORM,
+        phoneCountry: "966",
+        phone: "0501234567",
+        message: "أريد حجز طاولة",
+      }),
     ).toBe(`https://wa.me/966501234567?text=${encodeURIComponent("أريد حجز طاولة")}`);
     expect(
       read("WIFI", { ...EMPTY_FORM, wifiName: "مقهى الورد", wifiPassword: "coffee;123" }),
@@ -474,7 +514,7 @@ describe("the address of an editable code", () => {
 
 describe("problem texts", () => {
   it.each([
-    ["phone-invalid", DEFAULT_PHONE_COUNTRY],
+    ["phone-invalid", "966"],
     ["phone-without-country-code", OTHER_COUNTRY],
   ] as const)("gives an example that the field accepts: %s", (problem, country) => {
     const example = /[+\d]+/.exec(FORM_PROBLEM_TEXT[problem])?.[0] ?? "";

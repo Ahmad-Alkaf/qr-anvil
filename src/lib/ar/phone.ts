@@ -6,37 +6,52 @@ export interface PhoneCountry {
   name: string;
   /** The usual number of digits after the calling code. */
   digits: readonly number[];
+  /** The IANA names, as browsers give them. */
+  timeZones: readonly string[];
 }
 
 export const PHONE_COUNTRIES: readonly PhoneCountry[] = [
-  { code: "966", name: "السعودية", digits: [9] },
-  { code: "971", name: "الإمارات", digits: [8, 9] },
-  { code: "965", name: "الكويت", digits: [8] },
-  { code: "974", name: "قطر", digits: [8] },
-  { code: "973", name: "البحرين", digits: [8] },
-  { code: "968", name: "عُمان", digits: [8] },
-  { code: "967", name: "اليمن", digits: [9] },
-  { code: "20", name: "مصر", digits: [9, 10] },
-  { code: "962", name: "الأردن", digits: [8, 9] },
-  { code: "970", name: "فلسطين", digits: [8, 9] },
-  { code: "961", name: "لبنان", digits: [7, 8] },
-  { code: "963", name: "سوريا", digits: [9] },
-  { code: "964", name: "العراق", digits: [10] },
-  { code: "249", name: "السودان", digits: [9] },
-  { code: "218", name: "ليبيا", digits: [9] },
-  { code: "216", name: "تونس", digits: [8] },
-  { code: "213", name: "الجزائر", digits: [8, 9] },
-  { code: "212", name: "المغرب", digits: [9] },
-  { code: "222", name: "موريتانيا", digits: [8] },
-  { code: "252", name: "الصومال", digits: [7, 8, 9] },
-  { code: "253", name: "جيبوتي", digits: [8] },
-  { code: "269", name: "جزر القمر", digits: [7] },
+  { code: "966", name: "السعودية", digits: [9], timeZones: ["Asia/Riyadh"] },
+  { code: "971", name: "الإمارات", digits: [8, 9], timeZones: ["Asia/Dubai"] },
+  { code: "965", name: "الكويت", digits: [8], timeZones: ["Asia/Kuwait"] },
+  { code: "974", name: "قطر", digits: [8], timeZones: ["Asia/Qatar"] },
+  { code: "973", name: "البحرين", digits: [8], timeZones: ["Asia/Bahrain"] },
+  { code: "968", name: "عُمان", digits: [8], timeZones: ["Asia/Muscat"] },
+  { code: "967", name: "اليمن", digits: [9], timeZones: ["Asia/Aden"] },
+  { code: "20", name: "مصر", digits: [9, 10], timeZones: ["Africa/Cairo"] },
+  { code: "962", name: "الأردن", digits: [8, 9], timeZones: ["Asia/Amman"] },
+  { code: "970", name: "فلسطين", digits: [8, 9], timeZones: ["Asia/Gaza", "Asia/Hebron"] },
+  { code: "961", name: "لبنان", digits: [7, 8], timeZones: ["Asia/Beirut"] },
+  { code: "963", name: "سوريا", digits: [9], timeZones: ["Asia/Damascus"] },
+  { code: "964", name: "العراق", digits: [10], timeZones: ["Asia/Baghdad"] },
+  { code: "249", name: "السودان", digits: [9], timeZones: ["Africa/Khartoum"] },
+  { code: "218", name: "ليبيا", digits: [9], timeZones: ["Africa/Tripoli"] },
+  { code: "216", name: "تونس", digits: [8], timeZones: ["Africa/Tunis"] },
+  { code: "213", name: "الجزائر", digits: [8, 9], timeZones: ["Africa/Algiers"] },
+  { code: "212", name: "المغرب", digits: [9], timeZones: ["Africa/Casablanca"] },
+  { code: "222", name: "موريتانيا", digits: [8], timeZones: ["Africa/Nouakchott"] },
+  { code: "252", name: "الصومال", digits: [7, 8, 9], timeZones: ["Africa/Mogadishu"] },
+  { code: "253", name: "جيبوتي", digits: [8], timeZones: ["Africa/Djibouti"] },
+  { code: "269", name: "جزر القمر", digits: [7], timeZones: ["Indian/Comoro"] },
 ];
 
-export const DEFAULT_PHONE_COUNTRY = "966";
 /** The user types the full international number. */
 export const OTHER_COUNTRY = "other";
 export const FULL_NUMBER_EXAMPLE = "+905012345678";
+
+const DEFAULT_PHONE_COUNTRY = "966";
+
+/**
+ * The country that the page selects first. The numbers of some countries have
+ * the same length, so with a wrong country a local number opens the chat of
+ * another person, and nothing shows it.
+ */
+export function getLocalPhoneCountry(
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string {
+  const country = PHONE_COUNTRIES.find(({ timeZones }) => timeZones.includes(timeZone));
+  return country?.code ?? DEFAULT_PHONE_COUNTRY;
+}
 
 export type PhoneResult =
   | { status: "empty" }

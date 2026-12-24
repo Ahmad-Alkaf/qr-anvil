@@ -28,7 +28,13 @@ import {
 } from "@/lib/ar/api";
 import { DesignSaver, type DesignSaveState } from "@/lib/ar/design-saver";
 import { EMPTY_WORK, withLogo, type Design, type GeneratorWork } from "@/lib/ar/draft";
-import { getFormContent, type ArQRType, type ContentForm } from "@/lib/ar/form";
+import {
+  EMPTY_FORM,
+  getFormContent,
+  withPhoneCountry,
+  type ArQRType,
+  type ContentForm,
+} from "@/lib/ar/form";
 import { SAMPLE_SHORT_LINK } from "@/lib/ar/format";
 import { toReadableAddress } from "@/lib/ar/link";
 import { describeApiError } from "@/lib/ar/messages";
@@ -108,7 +114,9 @@ function Generator({ account }: { account: Account }) {
   const [error, setError] = useState<ActionError | null>(null);
   const reservation = useRef<Reservation | null>(null);
 
-  const { type, form, design, logo } = work;
+  const { type, design, logo } = work;
+  // The first render never has this type.
+  const form = type === "WHATSAPP" ? withPhoneCountry(work.form) : work.form;
   const isEditable = work.isEditable;
   const content = getFormContent(type, form, isEditable);
   const visual = getVisualPayload(design, logo);
@@ -147,8 +155,11 @@ function Generator({ account }: { account: Account }) {
   };
   const startAgain = () => {
     if (code) {
-      // The design stays for the next code.
-      change((current) => ({ ...current, form: EMPTY_WORK.form }));
+      // The design and the country stay for the next code.
+      change((current) => ({
+        ...current,
+        form: { ...EMPTY_FORM, phoneCountry: current.form.phoneCountry },
+      }));
     } else {
       change(() => EMPTY_WORK);
       setRemovedWork(work);

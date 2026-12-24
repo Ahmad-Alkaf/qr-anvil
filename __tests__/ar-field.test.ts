@@ -28,7 +28,7 @@ describe("the line below a field", () => {
     const link = readNote("URL", { link: "example.com/menu" }, "ar-link");
     expect(link.text).toContain("https://example.com/menu");
     expect(link.live).toBe("");
-    const phone = readNote("WHATSAPP", { phone: "0501234567" }, "ar-phone");
+    const phone = readNote("WHATSAPP", { phoneCountry: "966", phone: "0501234567" }, "ar-phone");
     expect(phone.text).toContain("+966501234567");
     expect(phone.live).toBe("");
   });
