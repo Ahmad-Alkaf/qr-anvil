@@ -87,6 +87,11 @@ function LinkField(props: ContentFieldsProps) {
   const id = MAIN_FIELD_ID.URL;
   const problem = getProblemText(props);
   const { found, accounts = [] } = content.status === "invalid" ? content : {};
+  const accept = (address: string) => {
+    onChange({ link: address });
+    // The button that the user pressed goes away.
+    document.getElementById(id)?.focus();
+  };
   const error = problem && (
     <>
       {accounts.length > 0 ? ACCOUNT_SERVICE_TEXT : problem}{" "}
@@ -96,7 +101,7 @@ function LinkField(props: ContentFieldsProps) {
             <button
               key={service}
               type="button"
-              onClick={() => onChange({ link: address })}
+              onClick={() => accept(address)}
               className={secondaryButtonClass}
             >
               {service}
@@ -107,7 +112,7 @@ function LinkField(props: ContentFieldsProps) {
       {found && (
         <button
           type="button"
-          onClick={() => onChange({ link: found })}
+          onClick={() => accept(found)}
           className={cn(linkClass, "text-start")}
         >
           استخدم <Address address={found} />
