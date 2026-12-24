@@ -1,5 +1,8 @@
+const listClass = "mt-1 list-decimal space-y-1 ps-5";
+
 /** The way to a code for a file. The names in « » are the Arabic labels of
- * Google Drive: https://support.google.com/drive/answer/2494822?hl=ar */
+ * Google Drive, and the app has other ones than the page on a computer:
+ * https://support.google.com/drive/answer/2494822?hl=ar */
 export function FileHelp() {
   return (
     <details className="group mt-1 text-sm leading-6 text-gray-300">
@@ -12,7 +15,13 @@ export function FileHelp() {
         </span>
         عندك ملف PDF أو صورة؟
       </summary>
-      <ol className="mt-1 list-decimal space-y-1 ps-5">
+      <ol className={`${listClass} hidden pointer-coarse:block`}>
+        <li>ارفع الملف إلى تطبيق Google Drive.</li>
+        <li>اضغط النقاط الثلاث بجانب الملف، ثم «إدارة أذونات الوصول».</li>
+        <li>غيّر «الوصول العام» إلى «أي شخص لديه الرابط».</li>
+        <li>انسخ رابط الملف، ثم ألصقه هنا.</li>
+      </ol>
+      <ol className={`${listClass} pointer-coarse:hidden`}>
         <li>ارفع الملف إلى Google Drive.</li>
         <li>افتح «مشاركة»، ومن «الوصول العام» اختر «أي شخص لديه الرابط».</li>
         <li>اضغط «نسخ الرابط»، ثم ألصقه هنا.</li>

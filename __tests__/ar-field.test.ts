@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ContentFields } from "@/components/ar/generator/content-fields";
+import { FileHelp } from "@/components/ar/generator/file-help";
 import { EMPTY_FORM, getFormContent, type ArQRType, type ContentForm } from "@/lib/ar/form";
 
 /** The line below a field: the part that a screen reader reads at once, and
@@ -58,5 +59,19 @@ describe("the line below a field", () => {
   it("announces that the password has other digits", () => {
     const form = { wifiName: "Cafe", wifiPassword: "coffee١٢٣" };
     expect(readNote("WIFI", form, "ar-wifi-password").live).toContain("(123)");
+  });
+});
+
+describe("the help for a file", () => {
+  it("has the steps of the app for a phone, and the ones of the page for a computer", () => {
+    const html = renderToStaticMarkup(createElement(FileHelp));
+    const lists = [...html.matchAll(/<ol class="([^"]*)">(.*?)<\/ol>/g)];
+    expect(lists).toHaveLength(2);
+    const [[, phoneClass, phone], [, computerClass, computer]] = lists;
+    expect(phoneClass).toMatch(/ hidden pointer-coarse:block$/);
+    expect(phone).toContain("«إدارة أذونات الوصول»");
+    expect(computerClass).toMatch(/ pointer-coarse:hidden$/);
+    expect(computer).toContain("«مشاركة»");
+    for (const steps of [phone, computer]) expect(steps).toContain("«أي شخص لديه الرابط»");
   });
 });
