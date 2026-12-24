@@ -15,7 +15,6 @@ function readNote(type: ArQRType, changes: Partial<ContentForm>, id: string) {
       content: getFormContent(type, form),
       showProblem: true,
       onChange: () => {},
-      onLeave: () => {},
     }),
   );
   const note = new RegExp(`<div id="${id}-note".*?</div>`).exec(html)?.[0] ?? "";

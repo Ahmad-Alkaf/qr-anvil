@@ -27,6 +27,8 @@ interface CodeFormProps {
   onStored: (address: string) => void;
   /** Turns off the checks of the browser, which have the language of the browser. */
   noValidate?: boolean;
+  /** For the name, when the address fields have another look. */
+  inputClass?: string;
   /** The fields for the address. */
   children?: ReactNode;
 }
@@ -44,6 +46,7 @@ export function CodeForm({
   getAddress,
   onStored,
   noValidate,
+  inputClass = codeInputClass,
   children,
   ...stored
 }: CodeFormProps) {
@@ -99,7 +102,7 @@ export function CodeForm({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={text.namePlaceholder}
-          className={codeInputClass}
+          className={inputClass}
         />
         <p className={codeHelpClass}>{text.nameHelp}</p>
       </div>

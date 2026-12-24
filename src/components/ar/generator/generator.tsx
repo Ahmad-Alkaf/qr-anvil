@@ -284,7 +284,11 @@ function Generator({ account }: { account: Account }) {
               content={content}
               showProblem={showProblem}
               onChange={changeForm}
-              onLeave={() => setShowProblem(content.status === "invalid")}
+              // It never removes the text here: the page would move below the
+              // pointer, and the click that left the field would miss.
+              onLeave={() => {
+                if (content.status === "invalid") setShowProblem(true);
+              }}
             />
             {TRACKABLE_TYPES.has(type) && (
               <RadioTiles

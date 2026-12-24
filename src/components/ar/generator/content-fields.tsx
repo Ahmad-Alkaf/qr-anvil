@@ -49,12 +49,12 @@ interface ContentFieldsProps {
   type: ArQRType;
   form: ContentForm;
   content: FormContent;
-  /** True after the user left a field, or tried to continue without content. */
+  /** True after the user left a field, or tried to continue. */
   showProblem: boolean;
   /** Texts for a page where the text of the generator is not correct. */
   problemText?: Partial<Record<FormProblem, string>>;
   onChange: (changes: Partial<ContentForm>) => void;
-  onLeave: () => void;
+  onLeave?: () => void;
 }
 
 export function ContentFields(props: ContentFieldsProps) {

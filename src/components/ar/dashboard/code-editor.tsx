@@ -17,7 +17,7 @@ import { describeApiError, describeRenderError } from "@/lib/ar/messages";
 import type { QRTypeValue } from "@/lib/qr";
 import { cn } from "@/lib/utils";
 import { ContentFields, getProblemFieldId } from "../generator/content-fields";
-import { linkClass } from "../styles";
+import { inputClass, linkClass } from "../styles";
 
 const TEXT: Omit<CodeFormText, "namePlaceholder"> = {
   name: "اسم الباركود",
@@ -37,6 +37,8 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
   const [storedAddress, setStoredAddress] = useState(props.destinationUrl ?? "");
   const stored = readDestination(storedAddress);
   const [destination, setDestination] = useState(stored);
+  /** Only after a save: a text that comes when the user leaves the field moves
+   * the save button away from the pointer. */
   const [showProblem, setShowProblem] = useState(false);
   const { type, form } = destination;
   const content = getDestinationContent(destination);
@@ -79,6 +81,7 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
           );
         }}
         noValidate
+        inputClass={inputClass}
       >
         {!props.isDirect && (
           <div>
@@ -90,7 +93,6 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
               showProblem={showProblem}
               problemText={PROBLEM_TEXT}
               onChange={(changes) => change({ type, form: { ...form, ...changes } })}
-              onLeave={() => setShowProblem(content.status === "invalid")}
             />
             {stored.type === "WHATSAPP" && (
               <button
