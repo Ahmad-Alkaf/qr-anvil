@@ -20,8 +20,10 @@ import {
   withLogo,
   type GeneratorWork,
 } from "@/lib/ar/draft";
+import { getFormContent } from "@/lib/ar/form";
+import { getPrintWidth } from "@/lib/ar/print-width";
 import { onSignOutElsewhere, tellSignOut } from "@/lib/ar/sign-out-signal";
-import { qrGenerateSchema, qrPatchSchema } from "@/lib/qr";
+import { getTrackableDestination, qrGenerateSchema, qrPatchSchema } from "@/lib/qr";
 import { memoryStorage } from "./helpers/memory-storage";
 
 // A fixed time, so no test depends on the clock of the run.
@@ -230,6 +232,20 @@ describe("requests of the Arabic generator", () => {
     const after = getVisualPayload({ ...WORK.design, dotType: "dots" }, WORK.logo);
     expect(getChangedFields(before, after)).toEqual({ dotType: "dots" });
     expect(getChangedFields(before, before)).toEqual({});
+  });
+
+  it.each([
+    ["the longest WhatsApp message", "WHATSAPP", { message: "م".repeat(1000) }],
+    ["the longest link", "URL", { link: `https://example.com/${"a".repeat(3980)}` }],
+  ] as const)("accepts %s in an editable code", (_name, type, fields) => {
+    const form = { ...EMPTY_WORK.form, phoneCountry: "966", phone: "0501234567", ...fields };
+    const content = getFormContent(type, form, true);
+    if (content.status !== "ok") throw new Error(content.status);
+    const input = { type, content: content.content, isDirect: false };
+    expect(qrGenerateSchema.safeParse(input).success).toBe(true);
+    const address = getTrackableDestination(type, content.content);
+    expect(getPrintWidth(address ?? "", "L")).toBeNull();
+    expect(qrPatchSchema.safeParse({ destinationUrl: address }).success).toBe(true);
   });
 
   it("reserves a short link and activates it", async () => {

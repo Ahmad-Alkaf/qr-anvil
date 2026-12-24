@@ -1,5 +1,8 @@
 import QRCodeStyling from "qr-code-styling";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrintWidth } from "@/components/ar/generator/print-width";
 import { getPrintWidth } from "@/lib/ar/print-width";
 import type { ErrorCorrection } from "@/lib/qr-export";
 import { toQRByteString } from "@/lib/qr-styling-options";
@@ -58,5 +61,30 @@ describe("getPrintWidth", () => {
   it("counts the bytes of Arabic letters", () => {
     expect(getPrintWidth("م".repeat(76), "M")).toBe(2);
     expect(getPrintWidth("م".repeat(77), "M")).toBe(3);
+  });
+});
+
+describe("the line about the print width", () => {
+  const read = (length: number, onMakeEditable?: () => void) =>
+    renderToStaticMarkup(
+      createElement(PrintWidth, { content: "a".repeat(length), level: "M", onMakeEditable }),
+    )
+      .replace(/<[^>]+>/g, "")
+      .replace("\u00a0", " ");
+  const makeEditable = () => {};
+
+  it("offers an editable code only for a content that can have one", () => {
+    expect(read(152, makeEditable)).toBe("");
+    expect(read(153, makeEditable)).toBe(
+      "للطباعة: اجعل عرض الباركود 3 سم أو أكثر لأن محتواه طويل، أو حوّله إلى باركود قابل للتعديل فيبقى صغيرًا مهما طال المحتوى.",
+    );
+    expect(read(153)).toBe("للطباعة: اجعل عرض الباركود 3 سم أو أكثر لأن محتواه طويل.");
+  });
+
+  it("offers the editable code also when a normal one is not possible", () => {
+    expect(read(2332, makeEditable)).toBe(
+      "لا يتسع الباركود العادي لهذا المحتوى. حوّله إلى باركود قابل للتعديل فيفتحه كاملًا ويبقى صغيرًا.",
+    );
+    expect(read(2332)).toBe("");
   });
 });
