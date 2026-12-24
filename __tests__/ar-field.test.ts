@@ -16,6 +16,7 @@ function readNote(type: ArQRType, changes: Partial<ContentForm>, id: string) {
       content: getFormContent(type, form),
       showProblem: true,
       onChange: () => {},
+      onLeave: () => {},
     }),
   );
   const note = new RegExp(`<div id="${id}-note".*?</div>`).exec(html)?.[0] ?? "";
@@ -67,7 +68,14 @@ describe("the help for a file", () => {
     const form = { ...EMPTY_FORM, link };
     const content = getFormContent("URL", form);
     return renderToStaticMarkup(
-      createElement(ContentFields, { type: "URL", form, content, onChange: () => {}, ...props }),
+      createElement(ContentFields, {
+        type: "URL",
+        form,
+        content,
+        onChange: () => {},
+        onLeave: () => {},
+        ...props,
+      }),
     );
   };
 

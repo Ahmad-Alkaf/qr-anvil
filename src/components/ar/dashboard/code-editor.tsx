@@ -19,6 +19,7 @@ import type { QRTypeValue } from "@/lib/qr";
 import { cn } from "@/lib/utils";
 import { ContentFields, getProblemFieldId } from "../generator/content-fields";
 import { inputClass, linkClass } from "../styles";
+import { useFieldProblem } from "../use-field-problem";
 
 const TEXT: Omit<CodeFormText, "namePlaceholder"> = {
   name: "اسم الباركود",
@@ -38,9 +39,7 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
   const [storedAddress, setStoredAddress] = useState(props.destinationUrl ?? "");
   const stored = readDestination(storedAddress);
   const [destination, setDestination] = useState(stored);
-  /** Only after a save: a text that comes when the user leaves the field moves
-   * the save button away from the pointer. */
-  const [showProblem, setShowProblem] = useState(false);
+  const problem = useFieldProblem();
   const { type, form } = destination;
   const content = getDestinationContent(destination);
   const presentType = getPresentType({
@@ -51,7 +50,7 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
 
   const change = (next: Destination) => {
     setDestination(next);
-    setShowProblem(false);
+    problem.hide();
   };
   const getAddress = () => {
     if (props.isDirect) return undefined;
@@ -59,7 +58,7 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
     if (JSON.stringify(destination) === JSON.stringify(stored)) return storedAddress;
     const address = getDestinationAddress(destination);
     if (address === null) {
-      setShowProblem(true);
+      problem.show();
       document.getElementById(getProblemFieldId(type, content))?.focus();
     }
     return address;
@@ -95,9 +94,12 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
               type={type}
               form={form}
               content={content}
-              showProblem={showProblem}
+              showProblem={problem.isShown}
               problemText={PROBLEM_TEXT}
               onChange={(changes) => change({ type, form: { ...form, ...changes } })}
+              onLeave={() => {
+                if (content.status === "invalid") problem.showAfterPress();
+              }}
             />
             {stored.type === "WHATSAPP" && (
               <button

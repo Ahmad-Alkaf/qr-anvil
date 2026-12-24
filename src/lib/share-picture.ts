@@ -1,7 +1,7 @@
+import { isTouchDevice } from "./touch-device";
+
 const toFile = (parts: BlobPart[], name: string) =>
   new File(parts, name, { type: "image/png" });
-
-const isTouchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
 /** True on a phone or a tablet that can give a picture to its other apps.
  * Browser only. */

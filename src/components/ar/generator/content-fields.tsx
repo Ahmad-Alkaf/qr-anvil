@@ -57,7 +57,7 @@ interface ContentFieldsProps {
   /** Shows how to get a link for a file before the user enters something. */
   hasFileHelp?: boolean;
   onChange: (changes: Partial<ContentForm>) => void;
-  onLeave?: () => void;
+  onLeave: () => void;
 }
 
 export function ContentFields(props: ContentFieldsProps) {

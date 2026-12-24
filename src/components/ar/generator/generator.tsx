@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { Address } from "../address";
 import { linkClass, primaryButtonClass, secondaryButtonClass } from "../styles";
 import { useAccount } from "../use-account";
+import { useFieldProblem } from "../use-field-problem";
 import { ContentFields, getProblemFieldId } from "./content-fields";
 import { DesignPanel } from "./design-panel";
 import { Downloads, FileNote } from "./downloads";
@@ -112,7 +113,7 @@ function Generator({ account }: { account: Account }) {
   const { work, changeWork, hasHiddenWork } = useWork(account, code !== null);
   /** The work before "start again", until the user enters something new. */
   const [removedWork, setRemovedWork] = useState<GeneratorWork | null>(null);
-  const [showProblem, setShowProblem] = useState(false);
+  const problem = useFieldProblem();
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<ActionError | null>(null);
   const reservation = useRef<Reservation | null>(null);
@@ -143,7 +144,7 @@ function Generator({ account }: { account: Account }) {
   };
   const changeForm = (changes: Partial<ContentForm>) => {
     change((current) => ({ ...current, form: { ...current.form, ...changes } }));
-    setShowProblem(false);
+    problem.hide();
   };
   const changeDesign = (changes: Partial<Design>) =>
     change((current) => ({ ...current, design: { ...current.design, ...changes } }));
@@ -154,7 +155,7 @@ function Generator({ account }: { account: Account }) {
       type: next,
       isEditable: current.isEditable && TRACKABLE_TYPES.has(next),
     }));
-    setShowProblem(false);
+    problem.hide();
   };
   const makeEditable = () => {
     flushSync(() => change((current) => ({ ...current, isEditable: true })));
@@ -174,7 +175,7 @@ function Generator({ account }: { account: Account }) {
       logoFile.reset();
     }
     setCode(null);
-    setShowProblem(false);
+    problem.hide();
     reservation.current = null;
     document.getElementById("generator")?.scrollIntoView({ block: "start" });
   };
@@ -184,7 +185,7 @@ function Generator({ account }: { account: Account }) {
     if (content.status === "ok") {
       return { type, content: content.content, ...visual, isDirect };
     }
-    setShowProblem(true);
+    problem.show();
     document.getElementById(getProblemFieldId(type, content))?.focus();
     return null;
   };
@@ -262,13 +263,12 @@ function Generator({ account }: { account: Account }) {
               type={type}
               form={form}
               content={content}
-              showProblem={showProblem}
+              showProblem={problem.isShown}
               hasFileHelp
               onChange={changeForm}
-              // It never removes the text here: the page would move below the
-              // pointer, and the click that left the field would miss.
+              // It never removes the text here, so nothing moves up.
               onLeave={() => {
-                if (content.status === "invalid") setShowProblem(true);
+                if (content.status === "invalid") problem.showAfterPress();
               }}
             />
             {TRACKABLE_TYPES.has(type) && (
