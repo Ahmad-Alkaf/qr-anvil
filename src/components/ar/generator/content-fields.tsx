@@ -156,11 +156,8 @@ function WifiFields(props: ContentFieldsProps) {
         id={MAIN_FIELD_ID.WIFI}
         label="اسم الشبكة"
         error={nameError}
-        hint={
-          hasEdgeSpace(form.wifiName) && showProblem
-            ? EDGE_SPACE_TEXT
-            : "اكتبه كما يظهر في الجوال، بالأحرف الكبيرة والصغيرة نفسها."
-        }
+        notice={hasEdgeSpace(form.wifiName) && showProblem && EDGE_SPACE_TEXT}
+        hint="اكتبه كما يظهر في الجوال، بالأحرف الكبيرة والصغيرة نفسها."
       >
         <input
           {...getFieldProps(MAIN_FIELD_ID.WIFI, nameError)}
@@ -196,7 +193,7 @@ function WifiFields(props: ContentFieldsProps) {
           id={WIFI_PASSWORD_ID}
           label="كلمة المرور"
           error={passwordError}
-          hint={
+          notice={
             readWifiPassword(form.wifiPassword).hasNewDigits
               ? DIGITS_TEXT
               : hasEdgeSpace(form.wifiPassword) && showProblem && EDGE_SPACE_TEXT

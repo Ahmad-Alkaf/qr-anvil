@@ -1,0 +1,48 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ContentFields } from "@/components/ar/generator/content-fields";
+import { EMPTY_FORM, getFormContent, type ArQRType, type ContentForm } from "@/lib/ar/form";
+
+/** The line below a field: the part that a screen reader reads at once, and
+ * all of its text. */
+function readNote(type: ArQRType, changes: Partial<ContentForm>, id: string) {
+  const form = { ...EMPTY_FORM, ...changes };
+  const html = renderToStaticMarkup(
+    createElement(ContentFields, {
+      type,
+      form,
+      content: getFormContent(type, form),
+      showProblem: true,
+      onChange: () => {},
+      onLeave: () => {},
+    }),
+  );
+  const note = new RegExp(`<div id="${id}-note".*?</div>`).exec(html)?.[0] ?? "";
+  const live = /<p aria-live="polite"[^>]*>(.*?)<\/p>/.exec(note)?.[1] ?? "";
+  const toText = (markup: string) => markup.replace(/<[^>]+>/g, "");
+  return { live: toText(live), text: toText(note) };
+}
+
+describe("the line below a field", () => {
+  it("does not announce a text that changes at each letter", () => {
+    const link = readNote("URL", { link: "example.com/menu" }, "ar-link");
+    expect(link.text).toContain("https://example.com/menu");
+    expect(link.live).toBe("");
+    const phone = readNote("WHATSAPP", { phone: "0501234567" }, "ar-phone");
+    expect(phone.text).toContain("+966501234567");
+    expect(phone.live).toBe("");
+  });
+
+  it("announces an error, with the address to use", () => {
+    const { live, text } = readNote("URL", { link: "@salon.jeddah" }, "ar-link");
+    expect(live).toBe(text);
+    expect(live).toContain("هذا اسم حساب، وليس رابطًا.");
+    expect(live).toContain("استخدم https://www.instagram.com/salon.jeddah");
+  });
+
+  it("announces that the password has other digits", () => {
+    const form = { wifiName: "Cafe", wifiPassword: "coffee١٢٣" };
+    expect(readNote("WIFI", form, "ar-wifi-password").live).toContain("(123)");
+  });
+});
