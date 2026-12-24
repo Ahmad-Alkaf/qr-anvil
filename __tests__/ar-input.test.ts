@@ -17,6 +17,7 @@ import {
   MAX_CONTENT_LENGTH,
   MAX_DESTINATION_LENGTH,
 } from "@/lib/qr";
+import { addHttpsPrefix, getUrlWarning } from "@/lib/url-input";
 
 // SITE_URL in the tests is "http://localhost:3000", which is not a public link.
 vi.mock("@/lib/constants", async (importOriginal) => ({
@@ -38,6 +39,8 @@ describe("parseLink", () => {
     ["https://example.com/?q=1&b=2#top", "https://example.com/?q=1&b=2#top"],
     ["https://192.168.1.10/menu", "https://192.168.1.10/menu"],
     ["https://example.com،", "https://example.com"],
+    ["example.com.", "https://example.com"],
+    ["https://example.com/a.", "https://example.com/a."],
     ["example.com/menu؛ ", "https://example.com/menu"],
   ])("reads %j as %s", (input, address) => {
     expect(parseLink(input)).toEqual({ status: "ok", address });
@@ -51,6 +54,10 @@ describe("parseLink", () => {
     expect(parseLink("موقع.com")).toEqual({
       status: "ok",
       address: "https://xn--4gbrim.com/",
+    });
+    expect(parseLink("موقع.السعودية")).toEqual({
+      status: "ok",
+      address: "https://xn--4gbrim.xn--mgberp4a5d4ar/",
     });
   });
 
@@ -69,13 +76,70 @@ describe("parseLink", () => {
     expect(parseLink(input)).toMatchObject({ status: "invalid", problem: "not-a-link" });
   });
 
-  it("offers the address in a longer text", () => {
-    expect(parseLink("شاهد القائمة: https://example.com/menu.")).toEqual({
-      status: "invalid",
-      problem: "text-with-link",
-      found: "https://example.com/menu",
-    });
+  it.each([
+    ["شاهد القائمة: https://example.com/menu.", "https://example.com/menu"],
+    ["الموقع: example.com/menu شكرًا", "https://example.com/menu"],
+    ["الموقع:example.com", "https://example.com"],
+    ["example.com أو https://example.org", "https://example.org"],
+  ])("offers the address in a longer text: %s", (input, found) => {
+    expect(parseLink(input)).toEqual({ status: "invalid", problem: "text-with-link", found });
+    expect(parseLink(found)).toEqual({ status: "ok", address: found });
   });
+
+  it.each(["راسلنا على info.shop@example.com", "انستا: @salon.jeddah", "مغلق.افتح الباب"])(
+    "offers no address that is not in the text: %s",
+    (input) => {
+      expect(parseLink(input)).toEqual({ status: "invalid", problem: "not-a-link" });
+    },
+  );
+
+  it.each([
+    "@salon.jeddah",
+    " @salon.jeddah. ",
+    `${RLM}@salon.jeddah`,
+    "https://@salon.jeddah",
+    "@salon.jeddah شكرًا",
+  ])("offers the Instagram page of the account name %j", (input) => {
+    const found = "https://www.instagram.com/salon.jeddah";
+    expect(parseLink(input)).toEqual({ status: "invalid", problem: "account-name", found });
+    expect(parseLink(found)).toEqual({ status: "ok", address: found });
+  });
+
+  it.each(["@صالون", "@salon-jeddah", "@.salon", "@salon..jeddah", `@${"a".repeat(31)}`, "@"])(
+    "offers no page for %s, which cannot be an Instagram name",
+    (input) => {
+      expect(parseLink(input)).toEqual({ status: "invalid", problem: "account-name" });
+    },
+  );
+
+  // The warning of the English page.
+  const isRefusedInEnglish = (input: string) =>
+    getUrlWarning(addHttpsPrefix(input)) === "domain";
+
+  it.each([
+    "@salon.jeddah",
+    "name@example.com",
+    "https://name:word@example.com",
+    "my_shop.com",
+    "-shop.com",
+    "shop-.com",
+    "shop..com",
+    "shop.c",
+    "shop.123",
+    "my shop.com",
+    "https://[::1]/menu",
+  ])("refuses %s as the English page does", (input) => {
+    expect(isRefusedInEnglish(input)).toBe(true);
+    expect(parseLink(input).status).toBe("invalid");
+  });
+
+  it.each(["my-shop.co.uk/menu", "http://example.com:8080/?a=b#c", "medium.com/@salon"])(
+    "accepts %s as the English page does",
+    (input) => {
+      expect(isRefusedInEnglish(input)).toBe(false);
+      expect(parseLink(input).status).toBe("ok");
+    },
+  );
 
   it.each(["https://example.com؟", "https://example.com،شكرا"])(
     "does not read an Arabic mark as a part of the domain: %s",

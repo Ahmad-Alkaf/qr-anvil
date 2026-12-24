@@ -1,7 +1,8 @@
 import { isWebAddress, MAX_CONTENT_LENGTH } from "@/lib/qr";
+import { VALID_DOMAIN } from "@/lib/url-input";
 import { removeDirectionMarks } from "./input";
 
-export type LinkProblem = "not-a-link" | "text-with-link" | "too-long";
+export type LinkProblem = "not-a-link" | "text-with-link" | "account-name" | "too-long";
 
 export type LinkResult =
   | { status: "empty" }
@@ -9,16 +10,23 @@ export type LinkResult =
   | {
       status: "invalid";
       problem: LinkProblem;
-      /** For "text-with-link": the address found in the text. */
+      /** The address that the user can want: the one in the text, or the page of
+       * the account name. */
       found?: string;
     };
 
-const LINK_IN_TEXT = /https?:\/\/[^\s<>"«»،؛]+/i;
-/** The URL parser accepts these marks as letters of a domain. */
-const ARABIC_MARK_IN_HOST = /^https?:\/\/[^/?#]*[،؛؟]/i;
+/** The marks that end a word of a text, and that no address has. */
+const WORD_END = /[\s<>"«»،؛]+/;
+/** "example.com/menu", without "https://". */
+const DOMAIN_FIRST = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[:/?#]|$)/i;
+/** An Instagram name has 30 letters, digits, "_", and single dots at most. */
+const INSTAGRAM_NAME = /^@(?=\S{1,30}(?:\s|$))([a-z0-9_]+(?:\.[a-z0-9_]+)*)(?:\s|$)/i;
+/** "name@shop.com" is an email address. The URL parser accepts it with
+ * "https://", and it reads the Arabic marks as letters of a domain. */
+const WRONG_MARK_IN_HOST = /^https?:\/\/[^/?#]*[@،؛؟]/i;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
-/** A name with a dot and a last part of letters ("xn--" is its ASCII form). */
-const FULL_DOMAIN = /^(?:[a-z0-9_-]+\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)\.?$/i;
+/** The last part of a domain with other letters, in its ASCII form. */
+const ENCODED_LAST_PART = /\.xn--[a-z0-9-]+$/;
 
 /**
  * Reads the address that a user types or pastes. It adds a missing
@@ -27,22 +35,31 @@ const FULL_DOMAIN = /^(?:[a-z0-9_-]+\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)\.?$/i;
  * as the user wrote it.
  */
 export function parseLink(input: string, maxLength = MAX_CONTENT_LENGTH): LinkResult {
-  // The comma of the sentence that the address was copied from.
   const text = removeDirectionMarks(input)
     .trim()
-    .replace(/[،؛\s]+$/, "");
+    // The comma of the sentence that the address was copied from, and its full
+    // stop after a domain. A path can have a dot at its end.
+    .replace(/[،؛\s]+$/, "")
+    .replace(/^((?:https?:\/*)*[^/?#]+?)\.+$/i, "$1");
   if (!text) return { status: "empty" };
 
   // "https:/shop.com" and "https://https://shop.com" are typing errors of one
   // address.
   const scheme = /^(?:https?:\/*)*(https?):\/*/i.exec(text);
-  const address = scheme
-    ? `${scheme[1]}://${text.slice(scheme[0].length)}`
-    : `https://${text}`;
+  const rest = scheme ? text.slice(scheme[0].length) : text;
+  if (rest.startsWith("@")) {
+    const name = INSTAGRAM_NAME.exec(rest)?.[1];
+    return {
+      status: "invalid",
+      problem: "account-name",
+      found: name && `https://www.instagram.com/${name}`,
+    };
+  }
 
-  if (!isFullAddress(address, !scheme)) {
-    const found = LINK_IN_TEXT.exec(text)?.[0].replace(/[.,!?؟)\]]+$/, "");
-    return found && found !== text && isFullAddress(found, false)
+  const address = `${scheme?.[1] ?? "https"}://${rest}`;
+  if (!isFullAddress(address)) {
+    const found = findAddress(text);
+    return found && found !== text
       ? { status: "invalid", problem: "text-with-link", found }
       : { status: "invalid", problem: "not-a-link" };
   }
@@ -54,15 +71,27 @@ export function parseLink(input: string, maxLength = MAX_CONTENT_LENGTH): LinkRe
     : { status: "ok", address: encoded };
 }
 
-function isFullAddress(address: string, isSchemeAdded: boolean): boolean {
-  if (!isWebAddress(address) || ARABIC_MARK_IN_HOST.test(address)) return false;
-  const { hostname, username, password } = new URL(address);
-  // "name@shop.com" is an email address, not a link with a user name.
-  if (isSchemeAdded && (username || password)) return false;
+/** The first address in a longer text. One with "https://" goes first. */
+function findAddress(text: string): string | undefined {
+  const words = text
+    .split(WORD_END)
+    // The label before an address ("الموقع:example.com"), and the marks after it.
+    .map((word) => word.replace(/^[^a-z0-9@]+|[.,!?؟)\]]+$/gi, ""));
+  const full = words.map((word) => /https?:\/\/.+/i.exec(word)?.[0] ?? "");
+  const short = words.filter((word) => DOMAIN_FIRST.test(word)).map((word) => `https://${word}`);
+  return [...full, ...short].find(isFullAddress);
+}
+
+/** True for an address that can exist. The rule for a domain is the one of the
+ * English pages, but here a domain with Arabic letters is also correct, and an
+ * IP address, for example of a menu in the network of a shop. */
+function isFullAddress(address: string): boolean {
+  if (!isWebAddress(address) || WRONG_MARK_IN_HOST.test(address)) return false;
+  const { hostname } = new URL(address);
   // The URL parser reads "https://1.5" as 1.0.0.5, so an IP address must be
   // written in full.
   if (IPV4.test(hostname)) return address.includes(hostname);
-  return FULL_DOMAIN.test(hostname) || (!isSchemeAdded && hostname.startsWith("["));
+  return VALID_DOMAIN.test(hostname.replace(ENCODED_LAST_PART, ".com"));
 }
 
 /** Encoded characters outside ASCII. */

@@ -18,7 +18,7 @@ import {
   Lock,
 } from "lucide-react";
 import type { QRTypeValue } from "@/lib/qr";
-import { addHttpsPrefix } from "@/lib/url-input";
+import { addHttpsPrefix, getUrlWarning } from "@/lib/url-input";
 
 const inputClass =
   "w-full rounded-xl border border-gray-300 bg-white py-3 pl-11 pr-4 text-sm shadow-sm transition-colors placeholder:text-gray-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-500";
@@ -54,24 +54,6 @@ const IconInput = forwardRef<
   </div>
 ));
 IconInput.displayName = "IconInput";
-
-const VALID_DOMAIN = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
-
-function getUrlWarning(val: string): "protocol" | "domain" | null {
-  if (!val) return null;
-
-  const hasProtocol = /^https?:\/\//i.test(val);
-
-  // Extract hostname: strip protocol, then take part before /, ?, #, and remove port
-  const hostname = val
-    .replace(/^https?:\/\//i, "")
-    .split(/[/?#]/)[0]
-    .replace(/:\d+$/, "");
-
-  if (!VALID_DOMAIN.test(hostname)) return "domain";
-  if (!hasProtocol) return "protocol";
-  return null;
-}
 
 function URLFields({ onChange, initialValue = "" }: SingleValueFieldProps) {
   // A restored value gets its warning at once, not only after a blur.
