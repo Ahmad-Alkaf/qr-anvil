@@ -125,15 +125,16 @@ function Generator({ account }: { account: Account }) {
   const saveState = useDesignSaver(code?.saver ?? null, visual);
   const isEmpty = JSON.stringify(work) === JSON.stringify(EMPTY_WORK);
 
+  /** Each change also removes the lines about the last action. */
   const change = (next: (current: GeneratorWork) => GeneratorWork) => {
     changeWork(next);
     setError(null);
     setRemovedWork(null);
+    setIsDownloaded(false);
   };
   const changeForm = (changes: Partial<ContentForm>) => {
     change((current) => ({ ...current, form: { ...current.form, ...changes } }));
     setShowProblem(false);
-    setIsDownloaded(false);
   };
   const changeDesign = (changes: Partial<Design>) =>
     change((current) => ({ ...current, design: { ...current.design, ...changes } }));
@@ -145,7 +146,6 @@ function Generator({ account }: { account: Account }) {
       isEditable: current.isEditable && TRACKABLE_TYPES.has(next),
     }));
     setShowProblem(false);
-    setIsDownloaded(false);
   };
   const startAgain = () => {
     if (code) {
@@ -158,7 +158,6 @@ function Generator({ account }: { account: Account }) {
     }
     setCode(null);
     setShowProblem(false);
-    setIsDownloaded(false);
     reservation.current = null;
     document.getElementById("generator")?.scrollIntoView({ block: "start" });
   };
@@ -385,7 +384,7 @@ function Generator({ account }: { account: Account }) {
           {/* Always rendered, so a screen reader reads the new line. */}
           <div aria-live="polite" className="text-sm leading-6 text-gray-300">
             {logoFile.isPreparing && !isSample && <p>نجهّز الشعار. يمكنك التحميل بعد لحظات.</p>}
-            {isDownloaded && (
+            {isDownloaded && !isSample && (
               <p>
                 <CheckCircle2
                   className="me-1.5 inline h-4 w-4 text-emerald-400"
