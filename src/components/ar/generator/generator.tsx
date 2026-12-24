@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Account } from "@/lib/ar/account";
 import {
   ApiError,
@@ -50,6 +51,7 @@ import { ContentFields, getProblemFieldId } from "./content-fields";
 import { DesignPanel } from "./design-panel";
 import { Downloads, FileNote } from "./downloads";
 import { Preview } from "./preview";
+import { PrintWidth } from "./print-width";
 import { RadioTiles, type RadioTile } from "./radio-tiles";
 import { useCodeFiles, type CurrentCode } from "./use-code-files";
 import { useDesignSaver } from "./use-design-saver";
@@ -77,6 +79,9 @@ const MODE_TILES: readonly RadioTile<"normal" | "editable">[] = [
     icon: PencilLine,
   },
 ];
+
+/** The button or link for the next step of an editable code. */
+const NEXT_STEP_ID = "ar-next-step";
 
 /** A slow save must not keep the user on the page. */
 const MAX_WAIT_FOR_SAVE_MS = 4000;
@@ -152,6 +157,11 @@ function Generator({ account }: { account: Account }) {
       isEditable: current.isEditable && TRACKABLE_TYPES.has(next),
     }));
     setShowProblem(false);
+  };
+  const makeEditable = () => {
+    flushSync(() => change((current) => ({ ...current, isEditable: true })));
+    // The button that the user pressed is gone.
+    document.getElementById(NEXT_STEP_ID)?.focus({ preventScroll: true });
   };
   const startAgain = () => {
     if (code) {
@@ -303,15 +313,30 @@ function Generator({ account }: { account: Account }) {
 
         <div className="space-y-4 max-lg:order-3">
           {!isSample ? (
-            <Downloads
-              current={files.current}
-              isWaiting={logoFile.isPreparing}
-              onDownload={(format) => files.download(format, getCode)}
-              onShare={() => files.share(getCode)}
-            />
+            <>
+              {!code && normalData && (
+                <PrintWidth
+                  content={normalData}
+                  // The level of the logo that the user chose, before it is
+                  // ready: the buttons below must not move at that moment.
+                  level={logoFile.isPreparing ? "H" : design.errorCorrection}
+                  onMakeEditable={TRACKABLE_TYPES.has(type) ? makeEditable : undefined}
+                />
+              )}
+              <Downloads
+                current={files.current}
+                isWaiting={logoFile.isPreparing}
+                onDownload={(format) => files.download(format, getCode)}
+                onShare={() => files.share(getCode)}
+              />
+            </>
           ) : account.state === "signed-out" ? (
             <div>
-              <Link href={signInHref} className={cn(primaryButtonClass, "w-full")}>
+              <Link
+                id={NEXT_STEP_ID}
+                href={signInHref}
+                className={cn(primaryButtonClass, "w-full")}
+              >
                 <LogIn className="h-5 w-5" aria-hidden="true" />
                 سجّل الدخول مجانًا للمتابعة
               </Link>
@@ -322,6 +347,7 @@ function Generator({ account }: { account: Account }) {
             </div>
           ) : (
             <button
+              id={NEXT_STEP_ID}
               type="button"
               onClick={handleCreate}
               disabled={account.state === "unknown"}
