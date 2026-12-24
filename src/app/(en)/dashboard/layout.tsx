@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LayoutDashboard, QrCode, BarChart3, Settings } from "lucide-react";
 import type { Metadata } from "next";
+import { AR_CODES_PATH } from "@/lib/ar/paths";
 import { SITE_NAME } from "@/lib/constants";
 
 export const metadata: Metadata = {
@@ -55,7 +56,21 @@ export default function DashboardLayout({
       </div>
 
       {/* Content */}
-      <div className="min-w-0 flex-1 pb-20 lg:pb-0">{children}</div>
+      <div className="min-w-0 flex-1 pb-20 lg:pb-0">
+        <div className="-mt-6 flex justify-end">
+          {/* A plain link: the other language has its own root layout. */}
+          <a
+            href={AR_CODES_PATH}
+            hrefLang="ar"
+            lang="ar"
+            dir="rtl"
+            className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-gray-600 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary dark:text-gray-400"
+          >
+            العربية
+          </a>
+        </div>
+        {children}
+      </div>
     </div>
   );
 }

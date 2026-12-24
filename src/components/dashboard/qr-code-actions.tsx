@@ -71,6 +71,12 @@ export function QRCodeActions(props: QRCodeActionsProps) {
               Change where scans go without reprinting the QR code. The change applies
               to the next scan.
             </p>
+            {props.destinationUrl?.startsWith("https://wa.me/") && (
+              <p className={codeHelpClass}>
+                To use another WhatsApp number, replace the digits after wa.me/. Start
+                with the country code, without + or 00, for example 447700900123.
+              </p>
+            )}
           </div>
         )}
       </CodeForm>
