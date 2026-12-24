@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { getColorProblem, parseHexColor } from "@/lib/ar/colors";
-import { AR_QR_TYPES, EMPTY_FORM, getFormContent, readWifiPassword } from "@/lib/ar/form";
+import { getDestinationAddress, readDestination } from "@/lib/ar/destination";
+import {
+  AR_QR_TYPES,
+  EMPTY_FORM,
+  getFormContent,
+  readWifiPassword,
+  type ContentForm,
+} from "@/lib/ar/form";
 import { trimDirectionMarks } from "@/lib/ar/input";
 import { getAddressParts, parseLink, toReadableAddress } from "@/lib/ar/link";
 import { COLOR_PROBLEM_TEXT, FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
-import { readNewAddress } from "@/lib/ar/new-address";
 import {
   DEFAULT_PHONE_COUNTRY,
   OTHER_COUNTRY,
@@ -389,32 +395,80 @@ describe("colors", () => {
   });
 });
 
-describe("readNewAddress", () => {
-  it("gives the address of a link", () => {
-    expect(readNewAddress("example.com/قلم")).toEqual({
-      address: "https://example.com/%D9%82%D9%84%D9%85",
+describe("the address of an editable code", () => {
+  const edit = (address: string, changes: Partial<ContentForm>) => {
+    const { type, form } = readDestination(address);
+    return getDestinationAddress({ type, form: { ...form, ...changes } });
+  };
+
+  it.each([
+    ["https://wa.me/966501234567", "966", "501234567", ""],
+    [
+      `https://wa.me/966501234567?text=${encodeURIComponent("السلام عليكم،\nأريد طلب 1+1 & قهوة")}`,
+      "966",
+      "501234567",
+      "السلام عليكم،\nأريد طلب 1+1 & قهوة",
+    ],
+    ["https://wa.me/201001234567", "20", "1001234567", ""],
+    ["https://wa.me/447700900123", OTHER_COUNTRY, "+447700900123", ""],
+    // The first zero is too much, and the field shows the number as it is.
+    ["https://wa.me/9660501234567", OTHER_COUNTRY, "+9660501234567", ""],
+  ])("shows %s as a number and a message", (address, phoneCountry, phone, message) => {
+    expect(readDestination(address)).toEqual({
+      type: "WHATSAPP",
+      form: { ...EMPTY_FORM, phoneCountry, phone, message },
     });
   });
 
-  it("accepts the address of a WhatsApp code with a long Arabic message", () => {
+  it("writes a new number or message with the rules of the generator", () => {
+    const address = `https://wa.me/966501234567?text=${encodeURIComponent("أريد حجز طاولة")}`;
+    expect(edit(address, {})).toBe(address);
+    expect(edit(address, { phone: "٠٥٠١١١٢٢٣٣" })).toBe(
+      address.replace("966501234567", "966501112233"),
+    );
+    expect(edit(address, { phoneCountry: "971" })).toBe(
+      address.replace("966501234567", "971501234567"),
+    );
+    expect(edit(address, { message: "  " })).toBe("https://wa.me/966501234567");
+    expect(edit(address, { phone: "abc" })).toBeNull();
+    expect(edit(address, { phone: "" })).toBeNull();
+  });
+
+  it.each([
+    "https://example.com/menu",
+    "https://wa.me/message/ABCDEF123",
+    "https://wa.me/966501234567?text=a&source=qr",
+    "https://wa.me/966501234567?text=a&text=b",
+    "https://wa.me/966501234567#a",
+    "https://wa.me/966501234567?text=%C7%E1",
+    "https://api.whatsapp.com/send?phone=966501234567",
+    "https://example.com/966501234567",
+  ])("keeps %s in one field", (address) => {
+    const destination = readDestination(address);
+    expect(destination).toEqual({ type: "URL", form: { ...EMPTY_FORM, link: address } });
+    expect(getDestinationAddress(destination)).toBe(address);
+  });
+
+  it("shows and writes Arabic letters in an address", () => {
+    const address = "https://example.com/%D9%82%D9%84%D9%85";
+    expect(readDestination(address).form.link).toBe("https://example.com/قلم");
+    expect(edit(address, { link: "example.com/قلم" })).toBe(address);
+  });
+
+  it("accepts a pasted WhatsApp address with a long Arabic message", () => {
     const address = `https://wa.me/966501234567?text=${encodeURIComponent("م".repeat(840))}`;
     expect(address.length).toBeGreaterThan(MAX_CONTENT_LENGTH);
-    expect(readNewAddress(address)).toEqual({ address });
+    expect(edit("https://example.com", { link: address })).toBe(address);
   });
 
-  it.each(["", "قائمة الطعام", `x.com/${"a".repeat(MAX_DESTINATION_LENGTH)}`])(
-    "tells what is wrong",
-    (input) => {
-      expect(readNewAddress(input)).toEqual({
-        error: expect.stringMatching(/^[\u0600-\u06ff]/),
-      });
-    },
-  );
-
-  it("refuses a short link of this site", () => {
-    expect(readNewAddress("https://qr-anvil.com/r/abc12345")).toEqual({
-      error: FORM_PROBLEM_TEXT["own-short-link"],
-    });
+  it.each([
+    "",
+    "قائمة الطعام",
+    "@salon.jeddah",
+    `x.com/${"a".repeat(MAX_DESTINATION_LENGTH)}`,
+    "https://qr-anvil.com/r/abc12345",
+  ])("refuses a wrong address", (link) => {
+    expect(edit("https://example.com", { link })).toBeNull();
   });
 });
 

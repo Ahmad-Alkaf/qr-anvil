@@ -57,10 +57,11 @@ export function getFormContent(
   type: ArQRType,
   form: ContentForm,
   isEditable = false,
+  maxLength = MAX_CONTENT_LENGTH,
 ): FormContent {
-  const result = readForm(type, form);
+  const result = readForm(type, form, maxLength);
   if (result.status !== "ok") return result;
-  if (result.content.length > MAX_CONTENT_LENGTH) {
+  if (result.content.length > maxLength) {
     return { status: "invalid", problem: "too-long" };
   }
   // An editable code that opens itself never ends. A normal code can hold it.
@@ -83,10 +84,10 @@ export function readWifiPassword(value: string): { password: string; hasNewDigit
 
 const ASCII_TEXT = /^[\x20-\x7e]*$/;
 
-function readForm(type: ArQRType, form: ContentForm): FormContent {
+function readForm(type: ArQRType, form: ContentForm, maxLength: number): FormContent {
   switch (type) {
     case "URL": {
-      const link = parseLink(form.link);
+      const link = parseLink(form.link, maxLength);
       return link.status === "ok" ? { status: "ok", content: link.address } : link;
     }
     case "WIFI": {

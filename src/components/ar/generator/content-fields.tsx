@@ -5,6 +5,7 @@ import {
   type ArQRType,
   type ContentForm,
   type FormContent,
+  type FormProblem,
   type WifiSecurity,
 } from "@/lib/ar/form";
 import { FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
@@ -50,6 +51,8 @@ interface ContentFieldsProps {
   content: FormContent;
   /** True after the user left a field, or tried to continue without content. */
   showProblem: boolean;
+  /** Texts for a page where the text of the generator is not correct. */
+  problemText?: Partial<Record<FormProblem, string>>;
   onChange: (changes: Partial<ContentForm>) => void;
   onLeave: () => void;
 }
@@ -67,12 +70,13 @@ export function ContentFields(props: ContentFieldsProps) {
   }
 }
 
-function getProblemText({ type, content, showProblem }: ContentFieldsProps) {
+function getProblemText({ type, content, showProblem, problemText }: ContentFieldsProps) {
   if (content.status === "ok") return undefined;
   if (content.status === "empty") return showProblem ? EMPTY_TEXT[type] : undefined;
   // The user can cause this one with a tile, away from the field.
   const isUrgent = content.problem === "own-short-link";
-  return showProblem || isUrgent ? FORM_PROBLEM_TEXT[content.problem] : undefined;
+  if (!showProblem && !isUrgent) return undefined;
+  return problemText?.[content.problem] ?? FORM_PROBLEM_TEXT[content.problem];
 }
 
 function LinkField(props: ContentFieldsProps) {

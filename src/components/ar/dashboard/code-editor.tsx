@@ -1,35 +1,116 @@
 "use client";
 
+import { useState } from "react";
 import { AR_PREVIEW_TEXT } from "@/components/ar/preview-text";
+import { CodeDownloads } from "@/components/dashboard/code-downloads";
+import { CodeForm, type CodeFormText } from "@/components/dashboard/code-form";
+import type { QRCodeActionsProps } from "@/components/dashboard/qr-code-actions";
 import {
-  QRCodeActions,
-  type AddressFormat,
-  type QRCodeActionsProps,
-  type QRCodeActionsText,
-} from "@/components/dashboard/qr-code-actions";
+  getDestinationAddress,
+  getDestinationContent,
+  readDestination,
+  type Destination,
+} from "@/lib/ar/destination";
+import type { FormProblem } from "@/lib/ar/form";
 import { getDefaultCodeName } from "@/lib/ar/format";
-import { toReadableAddress } from "@/lib/ar/link";
 import { describeApiError, describeRenderError } from "@/lib/ar/messages";
-import { readNewAddress } from "@/lib/ar/new-address";
 import type { QRTypeValue } from "@/lib/qr";
+import { cn } from "@/lib/utils";
+import { ContentFields, getProblemFieldId } from "../generator/content-fields";
+import { linkClass } from "../styles";
 
-const TEXT: QRCodeActionsText = {
-  preview: AR_PREVIEW_TEXT,
-  describeDownloadError: describeRenderError,
+const TEXT: Omit<CodeFormText, "namePlaceholder"> = {
   name: "اسم الباركود",
-  namePlaceholder: (type) => getDefaultCodeName(type as QRTypeValue),
   nameHelp: "يظهر لك وحدك في قائمتك، ولا يظهر عند المسح.",
-  destination: "الرابط الذي يفتحه الباركود",
-  destinationHelp:
-    "غيّره متى شئت. يبقى الباركود المطبوع كما هو، ويفتح المسح التالي الرابط الجديد.",
   save: "حفظ التغييرات",
   saved: "تم الحفظ",
-  describeSaveError: (status) => describeApiError(status),
+  describeError: describeApiError,
 };
 
-const ADDRESS_FORMAT: AddressFormat = { parse: readNewAddress, show: toReadableAddress };
+const PROBLEM_TEXT: Partial<Record<FormProblem, string>> = {
+  "not-a-link": "هذا ليس رابطًا كاملًا. اكتبه مثل: example.com.",
+  "too-long": "هذا الرابط طويل جدًا. استخدم رابطًا أقصر.",
+};
 
-/** The shared editor of a saved code, in Arabic. */
-export function ArabicCodeEditor(props: Omit<QRCodeActionsProps, "text" | "addressFormat">) {
-  return <QRCodeActions {...props} text={TEXT} addressFormat={ADDRESS_FORMAT} />;
+/** The files and the edit form of a saved code, in Arabic. */
+export function ArabicCodeEditor(props: QRCodeActionsProps) {
+  const [storedAddress, setStoredAddress] = useState(props.destinationUrl ?? "");
+  const stored = readDestination(storedAddress);
+  const [destination, setDestination] = useState(stored);
+  const [showProblem, setShowProblem] = useState(false);
+  const { type, form } = destination;
+  const content = getDestinationContent(destination);
+
+  const change = (next: Destination) => {
+    setDestination(next);
+    setShowProblem(false);
+  };
+  const getAddress = () => {
+    if (props.isDirect) return undefined;
+    // The fields can write the same address in another way.
+    if (JSON.stringify(destination) === JSON.stringify(stored)) return storedAddress;
+    const address = getDestinationAddress(destination);
+    if (address === null) {
+      setShowProblem(true);
+      document.getElementById(getProblemFieldId(type, content))?.focus();
+    }
+    return address;
+  };
+
+  return (
+    <div className="mt-8 grid gap-6 lg:grid-cols-[auto_1fr]">
+      <CodeDownloads
+        code={props}
+        previewText={AR_PREVIEW_TEXT}
+        describeError={describeRenderError}
+      />
+      <CodeForm
+        id={props.id}
+        name={props.name}
+        destinationUrl={props.destinationUrl}
+        text={{ ...TEXT, namePlaceholder: getDefaultCodeName(props.type as QRTypeValue) }}
+        getAddress={getAddress}
+        onStored={(address) => {
+          setStoredAddress(address);
+          // Keep an edit made during the save.
+          setDestination((current) =>
+            current === destination ? readDestination(address) : current,
+          );
+        }}
+        noValidate
+      >
+        {!props.isDirect && (
+          <div>
+            <ContentFields
+              key={type}
+              type={type}
+              form={form}
+              content={content}
+              showProblem={showProblem}
+              problemText={PROBLEM_TEXT}
+              onChange={(changes) => change({ type, form: { ...form, ...changes } })}
+              onLeave={() => setShowProblem(content.status === "invalid")}
+            />
+            {stored.type === "WHATSAPP" && (
+              <button
+                type="button"
+                onClick={() =>
+                  change({ type: type === "WHATSAPP" ? "URL" : "WHATSAPP", form })
+                }
+                className={cn(linkClass, "min-h-11 text-start text-sm")}
+              >
+                {type === "WHATSAPP"
+                  ? "افتح رابطًا آخر بدل محادثة واتساب"
+                  : "العودة إلى محادثة واتساب"}
+              </button>
+            )}
+            <p className="mt-2 text-sm leading-6 text-gray-400">
+              غيّر ما يفتحه الباركود متى شئت. يبقى الباركود المطبوع كما هو، ويفتح المسح التالي ما
+              تحفظه هنا.
+            </p>
+          </div>
+        )}
+      </CodeForm>
+    </div>
+  );
 }
