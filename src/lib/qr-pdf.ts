@@ -21,9 +21,8 @@ import {
   type PDFOperator,
   type PDFPage,
 } from "pdf-lib";
+import { prepareLogoForPdf } from "./logo-image";
 import { readCodeShapes, type PathStep, type Rect } from "./svg-shapes";
-
-export { prepareLogoForPdf } from "./logo-image";
 
 /** The white border around the image. One unit is 1/72 inch, so the code of
  * 600 units is 21 cm wide. */
@@ -46,11 +45,12 @@ export async function createPicturePdf(pngBlob: Blob): Promise<Blob> {
   return toBlob(pdfDoc);
 }
 
-/**
- * A PDF with the shapes of the SVG, so the code is sharp at each print size.
- * `logo` is a PNG or JPEG data: URL; it keeps its own resolution.
- */
-export async function createVectorPdf(svg: SVGSVGElement, logo: string | null): Promise<Blob> {
+/** A PDF with the shapes of the SVG, so the code is sharp at each print size.
+ * The logo is a picture with its own resolution. */
+export async function createVectorPdf(
+  svg: SVGSVGElement,
+  logoImage: string | null | undefined,
+): Promise<Blob> {
   const code = readCodeShapes(svg);
   const pdfDoc = await PDFDocument.create();
   const pageSide = code.size + PADDING * 2;
@@ -77,7 +77,8 @@ export async function createVectorPdf(svg: SVGSVGElement, logo: string | null): 
     pushPath(page, path);
     page.pushOperators(fill(), popGraphicsState());
   }
-  if (logo && code.logo) {
+  if (logoImage && code.logo) {
+    const logo = await prepareLogoForPdf(logoImage);
     const image = logo.startsWith("data:image/png")
       ? await pdfDoc.embedPng(logo)
       : await pdfDoc.embedJpg(logo);

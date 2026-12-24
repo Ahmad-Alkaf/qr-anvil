@@ -88,7 +88,7 @@ function readRect(element: Element): Rect {
   };
 }
 
-/** The outline of one `rect`, `circle`, or `path`. */
+/** The steps around one `rect`, `circle`, or `path`. */
 function readPath(element: Element): PathStep[] {
   const turn = readTurn(element);
   switch (element.tagName) {

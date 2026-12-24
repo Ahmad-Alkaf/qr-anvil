@@ -40,10 +40,7 @@ export interface RenderOptions {
   isVectorPdf?: boolean;
 }
 
-export async function renderQRBlob({
-  isVectorPdf = false,
-  ...options
-}: RenderOptions): Promise<Blob> {
+export async function renderQRBlob(options: RenderOptions): Promise<Blob> {
   const { default: QRCodeStyling } = await import("qr-code-styling");
   const size = options.size ?? EXPORT_SIZE;
   const qrMargin = 8;
@@ -77,10 +74,9 @@ export async function renderQRBlob({
     });
   }
 
-  if (options.format === "pdf" && isVectorPdf) {
-    const { createVectorPdf, prepareLogoForPdf } = await import("./qr-pdf");
-    const logo = options.logoImage ? await prepareLogoForPdf(options.logoImage) : null;
-    return createVectorPdf(svg, logo);
+  if (options.format === "pdf" && options.isVectorPdf) {
+    const { createVectorPdf } = await import("./qr-pdf");
+    return createVectorPdf(svg, options.logoImage);
   }
 
   const svgBlob = serializeSvg(svg);
