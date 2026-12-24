@@ -20,9 +20,7 @@ import type { Account } from "@/lib/ar/account";
 import {
   ApiError,
   countEditableCode,
-  createCodeRecorder,
   createEditableCode,
-  getBackground,
   getVisualPayload,
   type EditableCode,
   type GeneratePayload,
@@ -33,11 +31,10 @@ import { EMPTY_WORK, withLogo, type Design, type GeneratorWork } from "@/lib/ar/
 import { getFormContent, type ArQRType, type ContentForm } from "@/lib/ar/form";
 import { SAMPLE_SHORT_LINK } from "@/lib/ar/format";
 import { toReadableAddress } from "@/lib/ar/link";
-import { describeApiError, describeRenderError } from "@/lib/ar/messages";
+import { describeApiError } from "@/lib/ar/messages";
 import { AR_CODES_PATH, AR_GENERATOR_PATH, AR_SIGN_IN_PATH } from "@/lib/ar/paths";
 import { waitAtMost } from "@/lib/background-request";
 import { buildQRData, getTrackableDestination, TRACKABLE_TYPES } from "@/lib/qr";
-import { downloadBlob, renderQRBlob, type DownloadFormat } from "@/lib/qr-export";
 import { getSignInHref } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 import { Address } from "../address";
@@ -45,9 +42,10 @@ import { linkClass, primaryButtonClass, secondaryButtonClass } from "../styles";
 import { useAccount } from "../use-account";
 import { ContentFields, getProblemFieldId } from "./content-fields";
 import { DesignPanel } from "./design-panel";
-import { Downloads } from "./downloads";
+import { Downloads, FileNote } from "./downloads";
 import { Preview } from "./preview";
 import { RadioTiles, type RadioTile } from "./radio-tiles";
+import { useCodeFiles, type CurrentCode } from "./use-code-files";
 import { useDesignSaver } from "./use-design-saver";
 import { useLogo } from "./use-logo";
 import { useWork } from "./use-work";
@@ -82,9 +80,6 @@ interface CreatedCode extends EditableCode {
   saver: DesignSaver;
 }
 
-/** The copy of a normal code in the list of a signed-in user. */
-type CopyState = "none" | "saved" | "failed";
-
 /** An error of the last action. The sign-in link shows for an ended session. */
 interface ActionError {
   text: string;
@@ -109,13 +104,8 @@ function Generator({ account }: { account: Account }) {
   /** The work before "start again", until the user enters something new. */
   const [removedWork, setRemovedWork] = useState<GeneratorWork | null>(null);
   const [showProblem, setShowProblem] = useState(false);
-  const [downloading, setDownloading] = useState<DownloadFormat | null>(null);
-  const [isDownloaded, setIsDownloaded] = useState(false);
-  const [copyState, setCopyState] = useState<CopyState>("none");
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<ActionError | null>(null);
-  const [recordCode] = useState(createCodeRecorder);
-  const lastDownload = useRef(0);
   const reservation = useRef<Reservation | null>(null);
 
   const { type, form, design, logo } = work;
@@ -123,6 +113,14 @@ function Generator({ account }: { account: Account }) {
   const content = getFormContent(type, form, isEditable);
   const visual = getVisualPayload(design, logo);
   const saveState = useDesignSaver(code?.saver ?? null, visual);
+  const isSignedIn = account.state === "signed-in";
+  const files = useCodeFiles({
+    type,
+    design,
+    logo,
+    isSignedIn,
+    onError: (text) => setError(text === null ? null : { text }),
+  });
   const isEmpty = JSON.stringify(work) === JSON.stringify(EMPTY_WORK);
 
   /** Each change also removes the lines about the last action. */
@@ -130,7 +128,7 @@ function Generator({ account }: { account: Account }) {
     changeWork(next);
     setError(null);
     setRemovedWork(null);
-    setIsDownloaded(false);
+    files.clear();
   };
   const changeForm = (changes: Partial<ContentForm>) => {
     change((current) => ({ ...current, form: { ...current.form, ...changes } }));
@@ -172,49 +170,13 @@ function Generator({ account }: { account: Account }) {
     return null;
   };
 
-  const handleDownload = async (format: DownloadFormat) => {
-    if (downloading || logoFile.isPreparing) return;
-    const payload = code ? null : getPayload(true);
-    const data = payload ? buildQRData(payload.type, payload.content) : code?.shortLink;
-    if (!data) return;
-    const download = ++lastDownload.current;
-    setDownloading(format);
-    setError(null);
-    setIsDownloaded(false);
-    setCopyState("none");
-    try {
-      const blob = await renderQRBlob({
-        data,
-        format,
-        fgColor: design.foreground,
-        bgColor: getBackground(design),
-        errorCorrection: design.errorCorrection,
-        dotType: design.dotType,
-        cornerSquareType: design.cornerSquareType,
-        cornerDotType: design.cornerDotType,
-        logoImage: logo?.image,
-        logoSize: design.logoSize,
-        logoMargin: design.logoMargin,
-        logoOverscan: design.logoOverscan,
-        isVectorPdf: true,
-      });
-      const record = payload && (await recordCode(payload, isSignedIn));
-      void record?.isSaved?.then((isSaved) => {
-        if (download === lastDownload.current) setCopyState(isSaved ? "saved" : "failed");
-      });
-      downloadBlob(blob, `qr-anvil-${type.toLowerCase()}.${format}`);
-      setIsDownloaded(true);
-    } catch (renderError) {
-      setError({
-        text: describeRenderError(renderError, {
-          hasLogo: !!logo,
-          level: design.errorCorrection,
-          editable: true,
-        }),
-      });
-    } finally {
-      setDownloading(null);
-    }
+  /** The code for a file, or null when it is not ready. */
+  const getCode = (): CurrentCode | null => {
+    // A file would not have the new logo.
+    if (logoFile.isPreparing) return null;
+    if (code) return { data: code.shortLink, payload: null };
+    const payload = getPayload(true);
+    return payload && { data: buildQRData(payload.type, payload.content), payload };
   };
 
   const handleCreate = async () => {
@@ -243,7 +205,6 @@ function Generator({ account }: { account: Account }) {
 
   const normalData = content.status === "ok" ? buildQRData(type, content.content) : "";
   const isSample = isEditable && !code;
-  const isSignedIn = account.state === "signed-in";
   const signInHref = getSignInHref(AR_GENERATOR_PATH, AR_SIGN_IN_PATH);
 
   return (
@@ -332,9 +293,10 @@ function Generator({ account }: { account: Account }) {
         <div className="space-y-4 max-lg:order-3">
           {!isSample ? (
             <Downloads
-              current={downloading}
+              current={files.current}
               isWaiting={logoFile.isPreparing}
-              onDownload={handleDownload}
+              onDownload={(format) => files.download(format, getCode)}
+              onShare={() => files.share(getCode)}
             />
           ) : account.state === "signed-out" ? (
             <div>
@@ -388,30 +350,7 @@ function Generator({ account }: { account: Account }) {
           {/* Always rendered, so a screen reader reads the new line. */}
           <div aria-live="polite" className="text-sm leading-6 text-gray-300">
             {logoFile.isPreparing && !isSample && <p>نجهّز الشعار. يمكنك التحميل بعد لحظات.</p>}
-            {isDownloaded && !isSample && (
-              <p>
-                <CheckCircle2
-                  className="me-1.5 inline h-4 w-4 text-emerald-400"
-                  aria-hidden="true"
-                />
-                بدأ التحميل. جرّب الباركود بكاميرا الجوال قبل الطباعة.
-                {copyState === "saved" && (
-                  <>
-                    {" "}
-                    حفظنا نسخة منه في{" "}
-                    <Link href={AR_CODES_PATH} className={linkClass}>
-                      باركوداتي
-                    </Link>
-                    .
-                  </>
-                )}
-                {copyState === "failed" && (
-                  <span className="block text-amber-300">
-                    تعذّر حفظ نسخة منه في «باركوداتي». حمّله مرة أخرى لنحاول من جديد.
-                  </span>
-                )}
-              </p>
-            )}
+            {files.last && !isSample && <FileNote file={files.last} />}
           </div>
 
           {!isEmpty && !code && (
