@@ -25,6 +25,9 @@ export const FORM_PROBLEM_TEXT: Record<FormProblem, string> = {
   "phone-invalid": "هذا الرقم غير صحيح. اكتبه بالأرقام فقط، مثل: 0501234567.",
 };
 
+/** In place of the text for "account-name", when some services have such names. */
+export const ACCOUNT_SERVICE_TEXT = "هذا اسم حساب، وليس رابطًا. اختر التطبيق:";
+
 export const COLOR_PROBLEM_TEXT: Record<ColorProblem, string> = {
   "low-contrast":
     "اللونان متقاربان، وقد لا تقرأ الكاميرا الباركود. اختر لونًا أغمق للرسم أو لونًا أفتح للخلفية.",

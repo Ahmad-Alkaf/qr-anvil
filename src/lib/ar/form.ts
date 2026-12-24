@@ -1,4 +1,5 @@
 import { isOwnShortLink, MAX_CONTENT_LENGTH, type QRTypeValue } from "@/lib/qr";
+import type { AccountPage } from "./account-page";
 import { toLatinDigits, trimDirectionMarks } from "./input";
 import { parseLink, type LinkProblem } from "./link";
 import { getLocalPhoneCountry, OTHER_COUNTRY, parsePhone } from "./phone";
@@ -55,7 +56,7 @@ export type FormContent =
   | { status: "empty" }
   /** `content` has the format of `buildQRData` and of the API. */
   | { status: "ok"; content: string }
-  | { status: "invalid"; problem: FormProblem; found?: string };
+  | { status: "invalid"; problem: FormProblem; found?: string; accounts?: AccountPage[] };
 
 /** WPA and WPA2 passwords have 8 characters or more. */
 const MIN_WPA_PASSWORD_LENGTH = 8;

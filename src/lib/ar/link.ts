@@ -1,5 +1,6 @@
 import { isWebAddress, MAX_CONTENT_LENGTH } from "@/lib/qr";
 import { VALID_DOMAIN } from "@/lib/url-input";
+import { getAccountPages, type AccountPage } from "./account-page";
 import { removeDirectionMarks } from "./input";
 
 export type LinkProblem = "not-a-link" | "text-with-link" | "account-name" | "too-long";
@@ -10,17 +11,16 @@ export type LinkResult =
   | {
       status: "invalid";
       problem: LinkProblem;
-      /** The address that the user can want: the one in the text, or the page of
-       * the account name. */
+      /** The address in the text. */
       found?: string;
+      /** The pages of the account name. */
+      accounts?: AccountPage[];
     };
 
 /** The marks that end a word of a text, and that no address has. */
 const WORD_END = /[\s<>"«»،؛]+/;
 /** "example.com/menu", without "https://". */
 const DOMAIN_FIRST = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[:/?#]|$)/i;
-/** An Instagram name has 30 letters, digits, "_", and single dots at most. */
-const INSTAGRAM_NAME = /^@(?=\S{1,30}(?:\s|$))([a-z0-9_]+(?:\.[a-z0-9_]+)*)(?:\s|$)/i;
 /** "name@shop.com" is an email address. The URL parser accepts it with
  * "https://", and it reads the Arabic marks as letters of a domain. */
 const WRONG_MARK_IN_HOST = /^https?:\/\/[^/?#]*[@،؛؟]/i;
@@ -48,12 +48,8 @@ export function parseLink(input: string, maxLength = MAX_CONTENT_LENGTH): LinkRe
   const scheme = /^(?:https?:\/*)*(https?):\/*/i.exec(text);
   const rest = scheme ? text.slice(scheme[0].length) : text;
   if (rest.startsWith("@")) {
-    const name = INSTAGRAM_NAME.exec(rest)?.[1];
-    return {
-      status: "invalid",
-      problem: "account-name",
-      found: name && `https://www.instagram.com/${name}`,
-    };
+    const [name] = rest.slice(1).split(/\s/);
+    return { status: "invalid", problem: "account-name", accounts: getAccountPages(name) };
   }
 
   const address = `${scheme?.[1] ?? "https"}://${rest}`;

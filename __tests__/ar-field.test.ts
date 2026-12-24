@@ -41,10 +41,18 @@ describe("the line below a field", () => {
   });
 
   it("announces an error, with the address to use", () => {
-    const { live, text } = readNote("URL", { link: "@salon.jeddah" }, "ar-link");
+    const { live, text } = readNote("URL", { link: "الموقع: example.com" }, "ar-link");
     expect(live).toBe(text);
-    expect(live).toContain("هذا اسم حساب، وليس رابطًا.");
-    expect(live).toContain("استخدم https://www.instagram.com/salon.jeddah");
+    expect(live).toContain("استخدم https://example.com");
+  });
+
+  it("asks for the service of an account name", () => {
+    const { live } = readNote("URL", { link: "@salon_jeddah" }, "ar-link");
+    expect(live).toMatch(/^هذا اسم حساب، وليس رابطًا\. اختر التطبيق:/);
+    expect(live).toMatch(/انستقرامتيك توكسناب شاتX$/);
+    // No service has such a name.
+    const { text } = readNote("URL", { link: "@صالون" }, "ar-link");
+    expect(text).toBe("هذا اسم حساب، وليس رابطًا. ألصق رابط الحساب كاملًا. ");
   });
 
   it("announces that the password has other digits", () => {

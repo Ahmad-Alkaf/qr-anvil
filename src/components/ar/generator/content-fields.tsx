@@ -8,7 +8,7 @@ import {
   type FormProblem,
   type WifiSecurity,
 } from "@/lib/ar/form";
-import { FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
+import { ACCOUNT_SERVICE_TEXT, FORM_PROBLEM_TEXT } from "@/lib/ar/messages";
 import { isSharedFile, toReadableAddress } from "@/lib/ar/link";
 import {
   FULL_NUMBER_EXAMPLE,
@@ -19,7 +19,7 @@ import {
 import { MAX_CONTENT_LENGTH } from "@/lib/qr";
 import { cn } from "@/lib/utils";
 import { Address } from "../address";
-import { inputClass, linkClass } from "../styles";
+import { inputClass, linkClass, secondaryButtonClass } from "../styles";
 import { Field, getFieldProps } from "./field";
 import { FileHelp } from "./file-help";
 
@@ -86,10 +86,24 @@ function LinkField(props: ContentFieldsProps) {
   const { form, content, hasFileHelp, onChange, onLeave } = props;
   const id = MAIN_FIELD_ID.URL;
   const problem = getProblemText(props);
-  const found = content.status === "invalid" ? content.found : undefined;
+  const { found, accounts = [] } = content.status === "invalid" ? content : {};
   const error = problem && (
     <>
-      {problem}{" "}
+      {accounts.length > 0 ? ACCOUNT_SERVICE_TEXT : problem}{" "}
+      {accounts.length > 0 && (
+        <span className="mt-1.5 flex flex-wrap gap-2">
+          {accounts.map(({ service, address }) => (
+            <button
+              key={service}
+              type="button"
+              onClick={() => onChange({ link: address })}
+              className={secondaryButtonClass}
+            >
+              {service}
+            </button>
+          ))}
+        </span>
+      )}
       {found && (
         <button
           type="button"

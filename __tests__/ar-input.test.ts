@@ -111,18 +111,41 @@ describe("parseLink", () => {
     `${RLM}@salon.jeddah`,
     "https://@salon.jeddah",
     "@salon.jeddah شكرًا",
-  ])("offers the Instagram page of the account name %j", (input) => {
-    const found = "https://www.instagram.com/salon.jeddah";
-    expect(parseLink(input)).toEqual({ status: "invalid", problem: "account-name", found });
-    expect(parseLink(found)).toEqual({ status: "ok", address: found });
+  ])("offers the pages of the account name %j", (input) => {
+    expect(parseLink(input)).toEqual({
+      status: "invalid",
+      problem: "account-name",
+      accounts: [
+        { service: "انستقرام", address: "https://www.instagram.com/salon.jeddah" },
+        { service: "تيك توك", address: "https://www.tiktok.com/@salon.jeddah" },
+        { service: "سناب شات", address: "https://www.snapchat.com/@salon.jeddah" },
+      ],
+    });
   });
 
-  it.each(["@صالون", "@salon-jeddah", "@.salon", "@salon..jeddah", `@${"a".repeat(31)}`, "@"])(
-    "offers no page for %s, which cannot be an Instagram name",
-    (input) => {
-      expect(parseLink(input)).toEqual({ status: "invalid", problem: "account-name" });
-    },
-  );
+  it.each([
+    ["@salon_jeddah", ["انستقرام", "تيك توك", "سناب شات", "X"]],
+    // Too long for X and for Snapchat, and then also for TikTok.
+    [`@${"a".repeat(16)}`, ["انستقرام", "تيك توك"]],
+    [`@${"a".repeat(25)}`, ["انستقرام"]],
+    ["@salon-jeddah", ["سناب شات"]],
+    ["@7salon", ["انستقرام", "تيك توك", "X"]],
+    ["@a", ["انستقرام", "X"]],
+    ["@صالون", []],
+    ["@.salon", []],
+    ["@salon..jeddah", []],
+    ["@salon/jeddah", []],
+    [`@${"a".repeat(31)}`, []],
+    ["@", []],
+  ])("offers only the services that permit %s", (input, services) => {
+    const link = parseLink(input);
+    const accounts = link.status === "invalid" ? (link.accounts ?? []) : [];
+    expect(link).toMatchObject({ problem: "account-name" });
+    expect(accounts.map(({ service }) => service)).toEqual(services);
+    for (const { address } of accounts) {
+      expect(parseLink(address)).toEqual({ status: "ok", address });
+    }
+  });
 
   // The warning of the English page.
   const isRefusedInEnglish = (input: string) =>
