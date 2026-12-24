@@ -6,6 +6,7 @@ import { KindBadge } from "@/components/ar/dashboard/kind-badge";
 import { LocalDate } from "@/components/ar/dashboard/local-time";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/ar/styles";
 import { DeleteQRButton } from "@/components/dashboard/delete-button";
+import { getPresentType } from "@/lib/ar/destination";
 import {
   formatScanCount,
   getDefaultCodeName,
@@ -57,7 +58,8 @@ export default async function ArabicCodesPage() {
       <ul className="mt-6 space-y-4">
         {codes.map((code) => {
           const summary = summarizeCode(code);
-          const name = code.name || getDefaultCodeName(code.type);
+          const type = getPresentType(code);
+          const name = code.name || getDefaultCodeName(type);
           const path = `${AR_CODES_PATH}/${code.id}`;
           return (
             <li
@@ -87,7 +89,7 @@ export default async function ArabicCodesPage() {
                       {formatScanCount(code._count.scans)}
                     </span>
                   )}
-                  <span>{getTypeName(code.type)}</span>
+                  <span>{getTypeName(type)}</span>
                   <LocalDate value={code.createdAt.toISOString()} />
                 </p>
               </div>

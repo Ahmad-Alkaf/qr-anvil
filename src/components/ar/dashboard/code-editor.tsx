@@ -8,6 +8,7 @@ import type { QRCodeActionsProps } from "@/components/dashboard/qr-code-actions"
 import {
   getDestinationAddress,
   getDestinationContent,
+  getPresentType,
   readDestination,
   type Destination,
 } from "@/lib/ar/destination";
@@ -42,6 +43,11 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
   const [showProblem, setShowProblem] = useState(false);
   const { type, form } = destination;
   const content = getDestinationContent(destination);
+  const presentType = getPresentType({
+    type: props.type as QRTypeValue,
+    isDirect: props.isDirect,
+    destinationUrl: storedAddress,
+  });
 
   const change = (next: Destination) => {
     setDestination(next);
@@ -70,7 +76,7 @@ export function ArabicCodeEditor(props: QRCodeActionsProps) {
         id={props.id}
         name={props.name}
         destinationUrl={props.destinationUrl}
-        text={{ ...TEXT, namePlaceholder: getDefaultCodeName(props.type as QRTypeValue) }}
+        text={{ ...TEXT, namePlaceholder: getDefaultCodeName(presentType) }}
         getAddress={getAddress}
         onStored={(address) => {
           setStoredAddress(address);

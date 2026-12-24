@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { getColorProblem, parseHexColor } from "@/lib/ar/colors";
-import { getDestinationAddress, readDestination } from "@/lib/ar/destination";
+import { getDestinationAddress, getPresentType, readDestination } from "@/lib/ar/destination";
 import {
   AR_QR_TYPES,
   EMPTY_FORM,
@@ -607,4 +607,25 @@ describe("problem texts", () => {
       expect(text).toMatch(/^[\u0600-\u06ff]/);
     },
   );
+});
+
+describe("getPresentType", () => {
+  const CHAT = "https://wa.me/966501234567?text=Hi";
+  const LINK = "https://example.com/menu";
+
+  it.each([
+    ["WHATSAPP", LINK, "URL"],
+    ["WHATSAPP", CHAT, "WHATSAPP"],
+    ["URL", CHAT, "WHATSAPP"],
+    ["URL", LINK, "URL"],
+    ["PDF", LINK, "PDF"],
+    ["WHATSAPP", null, "WHATSAPP"],
+  ] as const)("an editable code of type %s with %s: %s", (type, destinationUrl, present) => {
+    expect(getPresentType({ type, isDirect: false, destinationUrl })).toBe(present);
+  });
+
+  it("does not change the type of a normal code", () => {
+    const code = { type: "WHATSAPP", isDirect: true, destinationUrl: null } as const;
+    expect(getPresentType(code)).toBe("WHATSAPP");
+  });
 });

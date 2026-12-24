@@ -8,6 +8,7 @@ import { KindBadge } from "@/components/ar/dashboard/kind-badge";
 import { LocalDate } from "@/components/ar/dashboard/local-time";
 import { ScanReport } from "@/components/ar/dashboard/scan-report";
 import { linkClass } from "@/components/ar/styles";
+import { getPresentType } from "@/lib/ar/destination";
 import { formatNumber, getDefaultCodeName, getTypeName } from "@/lib/ar/format";
 import { AR_CODES_PATH, AR_GENERATOR_PATH, AR_SIGN_IN_PATH } from "@/lib/ar/paths";
 import { getUserQRCode } from "@/lib/qr-code-queries";
@@ -25,6 +26,7 @@ export default async function ArabicCodePage({ params }: { params: Promise<{ id:
   const details = await getUserQRCode(userId, id);
   if (!details) notFound();
   const { qrCode, totalScans } = details;
+  const type = getPresentType(qrCode);
 
   return (
     <>
@@ -37,11 +39,11 @@ export default async function ArabicCodePage({ params }: { params: Promise<{ id:
       </Link>
 
       <h1 dir="auto" className="mt-2 truncate text-right text-2xl font-bold text-white">
-        {qrCode.name || getDefaultCodeName(qrCode.type)}
+        {qrCode.name || getDefaultCodeName(type)}
       </h1>
       <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-300">
         <KindBadge isEditable={!qrCode.isDirect} />
-        <span>{getTypeName(qrCode.type)}</span>
+        <span>{getTypeName(type)}</span>
         <LocalDate value={qrCode.createdAt.toISOString()} />
         {!qrCode.isDirect && (
           <span>
