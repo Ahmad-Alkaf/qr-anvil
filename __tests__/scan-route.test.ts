@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getPageLanguage } from "@/lib/accept-language";
+import { SITE_URL } from "@/lib/constants";
 
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
@@ -49,14 +50,14 @@ describe("GET /r/[shortCode] for a deleted code", () => {
     const html = await response.text();
     expect(html).toContain('<html lang="ar" dir="rtl">');
     expect(html).toContain("<h1>هذا الباركود لم يعد يعمل</h1>");
-    expect(html).toContain('href="http://localhost:3000/ar"');
+    expect(html).toContain(`href="${SITE_URL}/ar"`);
   });
 
   it("answers in English without the header", async () => {
     const html = await (await scan()).text();
     expect(html).toContain('<html lang="en" dir="ltr">');
     expect(html).toContain("<h1>This QR code is no longer active</h1>");
-    expect(html).toContain('href="http://localhost:3000"');
+    expect(html).toContain(`href="${SITE_URL}"`);
   });
 
   it.each(["ar", "en"])("is not kept and not in search results: %s", async (language) => {
