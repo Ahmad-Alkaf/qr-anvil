@@ -32,7 +32,7 @@ const WRONG_MARK_IN_HOST = /^https?:\/\/[^/?#]*[@،؛؟]/i;
 /** The usual files for a code. No domain ends with one of these names
  * (https://data.iana.org/TLD/tlds-alpha-by-domain.txt). */
 const FILE_NAME =
-  /^[^/?#]+\.(?:pdf|jpe?g|png|webp|heic|docx?|xlsx?|pptx?|mp[34])$/i;
+  /^[^/?#]+\.(?:pdf|jpe?g|png|gif|webp|hei[cf]|svg|docx?|xlsx?|pptx?|txt|csv|vcf|mp[34])$/i;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 /** The last part of a domain with other letters, in its ASCII form. */
 const ENCODED_LAST_PART = /\.xn--[a-z0-9-]+$/;
@@ -56,17 +56,17 @@ export function parseLink(input: string, maxLength = MAX_CONTENT_LENGTH): LinkRe
   // address.
   const scheme = /^(?:https?:\/*)*(https?):\/*/i.exec(text);
   const rest = scheme ? text.slice(scheme[0].length) : text;
-  if (rest.startsWith("@")) {
-    // With a second word the name can be the one of another person: no service
-    // permits a space, so then there are no pages.
-    const accounts = getAccountPages(rest.slice(1));
-    return { status: "invalid", problem: "account-name", accounts };
-  }
-
+  const isAccount = rest.startsWith("@");
   const address = `${scheme?.[1] ?? "https"}://${rest}`;
-  if (!isFullAddress(address)) {
+  if (isAccount || !isFullAddress(address)) {
     const found = findAddress(text);
     if (found && found !== text) return { status: "invalid", problem: "text-with-link", found };
+    if (isAccount) {
+      // With a second word the name can be the one of another person: no
+      // service permits a space, so then there are no pages.
+      const accounts = getAccountPages(rest.slice(1));
+      return { status: "invalid", problem: "account-name", accounts };
+    }
     return { status: "invalid", problem: FILE_NAME.test(rest) ? "file-name" : "not-a-link" };
   }
 

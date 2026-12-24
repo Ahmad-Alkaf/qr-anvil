@@ -93,6 +93,8 @@ describe("parseLink", () => {
     ["الموقع: example.com/menu شكرًا", "https://example.com/menu"],
     ["الموقع:example.com", "https://example.com"],
     ["example.com أو https://example.org", "https://example.org"],
+    ["@coffee_house https://instagram.com/coffee_house", "https://instagram.com/coffee_house"],
+    ["@coffee_house example.com/menu", "https://example.com/menu"],
   ])("offers the address in a longer text: %s", (input, found) => {
     expect(parseLink(input)).toEqual({ status: "invalid", problem: "text-with-link", found });
     expect(parseLink(found)).toEqual({ status: "ok", address: found });
@@ -159,6 +161,7 @@ describe("parseLink", () => {
     "https://menu.pdf",
     `${RLM}menu.docx`,
     "C:\\Users\\menu.pdf",
+    ..."gif heif heic svg txt csv vcf webp xls pptx mp3 mp4".split(" ").map((end) => `a.${end}`),
   ])("knows the name of a file: %j", (input) => {
     expect(parseLink(input)).toEqual({ status: "invalid", problem: "file-name" });
   });
