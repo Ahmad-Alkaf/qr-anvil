@@ -8,6 +8,7 @@ import {
   type GeneratorWork,
 } from "@/lib/ar/draft";
 import { AR_QR_TYPES } from "@/lib/ar/form";
+import { onSignOutElsewhere } from "@/lib/ar/sign-out-signal";
 import { getSessionStorage } from "@/lib/generator-draft";
 import { TRACKABLE_TYPES } from "@/lib/qr";
 
@@ -103,6 +104,20 @@ export function useWork({ userId, isSigningOut }: Account, isSaved: boolean) {
       save();
     };
   }, []);
+
+  // The header removes the draft. Here the work on the screen goes away too,
+  // so that it is not saved again. Clerk can tell this tab before or after.
+  useEffect(
+    () =>
+      onSignOutElsewhere(() => {
+        isRestored.current = true;
+        setIsDraftHidden(false);
+        if (!latest.current.userId) return;
+        latest.current.work = EMPTY_WORK;
+        setWork(EMPTY_WORK);
+      }),
+    [],
+  );
 
   /** Give a function, so a change that ends later (a logo) keeps the changes
    * that the user made in that time. */

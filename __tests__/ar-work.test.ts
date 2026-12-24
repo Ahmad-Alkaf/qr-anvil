@@ -20,6 +20,7 @@ import {
   withLogo,
   type GeneratorWork,
 } from "@/lib/ar/draft";
+import { onSignOutElsewhere, tellSignOut } from "@/lib/ar/sign-out-signal";
 import { qrGenerateSchema, qrPatchSchema } from "@/lib/qr";
 import { memoryStorage } from "./helpers/memory-storage";
 
@@ -120,6 +121,21 @@ describe("draft of the Arabic generator", () => {
     const storage = { getItem: blocked, setItem: blocked, removeItem: blocked };
     expect(() => saveDraft(storage, WORK, null, NOW)).not.toThrow();
     expect(takeDraft(storage, null, NOW)).toBeNull();
+  });
+});
+
+describe("the sign-out signal", () => {
+  it("reaches the other tabs until they stop to listen", async () => {
+    const stopped = vi.fn();
+    onSignOutElsewhere(stopped)();
+    await new Promise<void>((resolve) => {
+      const stop = onSignOutElsewhere(() => {
+        stop();
+        resolve();
+      });
+      tellSignOut();
+    });
+    expect(stopped).not.toHaveBeenCalled();
   });
 });
 

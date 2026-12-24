@@ -13,6 +13,7 @@ import {
   AR_SIGN_IN_PATH,
   getEnglishPath,
 } from "@/lib/ar/paths";
+import { onSignOutElsewhere, tellSignOut } from "@/lib/ar/sign-out-signal";
 import { getSessionStorage } from "@/lib/generator-draft";
 import { getSignInHref } from "@/lib/sign-in";
 import { useAccount } from "./use-account";
@@ -20,15 +21,23 @@ import { useAccount } from "./use-account";
 const itemClass =
   "inline-flex min-h-11 items-center rounded-lg px-2.5 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-800 hover:text-white focus-visible:outline-2 focus-visible:outline-primary-light max-[359px]:px-1 max-[359px]:text-xs sm:px-4";
 
+function forgetDraft() {
+  const storage = getSessionStorage();
+  if (storage) clearDraft(storage);
+}
+
 export function ArabicHeader() {
   const { state, isSigningOut } = useAccount();
   const pathname = usePathname();
 
-  // The next person at this device must not get the work of this user.
+  // The next person at this device must not get the work of this user, in this
+  // tab and in the other tabs.
   useEffect(() => {
-    const storage = isSigningOut && getSessionStorage();
-    if (storage) clearDraft(storage);
+    if (!isSigningOut) return;
+    forgetDraft();
+    tellSignOut();
   }, [isSigningOut]);
+  useEffect(() => onSignOutElsewhere(forgetDraft), []);
 
   return (
     <header className="sticky top-0 z-50 border-b border-gray-800/60 bg-gray-950/80 backdrop-blur-lg">
