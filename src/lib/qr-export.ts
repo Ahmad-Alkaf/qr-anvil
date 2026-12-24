@@ -36,9 +36,14 @@ export interface RenderOptions {
   logoMargin?: number;
   logoOverscan?: number;
   size?: number;
+  /** A PDF with sharp shapes for each print size, not with one picture. */
+  isVectorPdf?: boolean;
 }
 
-export async function renderQRBlob(options: RenderOptions): Promise<Blob> {
+export async function renderQRBlob({
+  isVectorPdf = false,
+  ...options
+}: RenderOptions): Promise<Blob> {
   const { default: QRCodeStyling } = await import("qr-code-styling");
   const size = options.size ?? EXPORT_SIZE;
   const qrMargin = 8;
@@ -72,13 +77,20 @@ export async function renderQRBlob(options: RenderOptions): Promise<Blob> {
     });
   }
 
+  if (options.format === "pdf" && isVectorPdf) {
+    const { createVectorPdf, prepareLogoForPdf } = await import("./qr-pdf");
+    const logo = options.logoImage ? await prepareLogoForPdf(options.logoImage) : null;
+    return createVectorPdf(svg, logo);
+  }
+
   const svgBlob = serializeSvg(svg);
   if (options.format === "svg") return svgBlob;
 
   const png = await createPngFromSvg(svgBlob, size);
   if (options.format === "png") return png;
 
-  return createPdfFromPng(png);
+  const { createPicturePdf } = await import("./qr-pdf");
+  return createPicturePdf(png);
 }
 
 function serializeSvg(svg: SVGSVGElement): Blob {
@@ -114,25 +126,6 @@ async function createPngFromSvg(svgBlob: Blob, size: number): Promise<Blob> {
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
-}
-
-async function createPdfFromPng(pngBlob: Blob): Promise<Blob> {
-  const { PDFDocument } = await import("pdf-lib");
-  const pdfDoc = await PDFDocument.create();
-  const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
-  const pngImage = await pdfDoc.embedPng(pngBytes);
-  const padding = 40;
-  const pageW = pngImage.width + padding * 2;
-  const pageH = pngImage.height + padding * 2;
-  const page = pdfDoc.addPage([pageW, pageH]);
-  page.drawImage(pngImage, {
-    x: padding,
-    y: padding,
-    width: pngImage.width,
-    height: pngImage.height,
-  });
-  const pdfBytes = await pdfDoc.save();
-  return new Blob([new Uint8Array(pdfBytes)], { type: "application/pdf" });
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

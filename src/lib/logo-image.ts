@@ -13,7 +13,10 @@ const MAX_LOGO_FILE_SIZE = 5 * 1024 * 1024;
 export const MAX_LOGO_DATA_URL_LENGTH = 750_000;
 const MAX_PREVIEW_LOGO_SIDE = 768;
 /** An SVG or PDF print of 10 cm shows the logo with 700 dots per inch or more. */
-const LOGO_SIDES = [1024, 768, 512] as const;
+const LOGO_SIDES = [1024, 768, 512];
+/** The original file can be larger. With 2,000 dots, a square logo of the
+ * largest size has more than 500 dots per inch in a print of 20 cm. */
+const PDF_LOGO_SIDES = [2000, ...LOGO_SIDES];
 const JPEG_QUALITIES = [0.92, 0.85, 0.75] as const;
 
 export type LogoProblem = "type" | "size" | "unreadable" | "too-detailed";
@@ -42,20 +45,22 @@ function readAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function loadImage(file: File): Promise<HTMLImageElement> {
+function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file);
     const image = new window.Image();
-    image.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(image);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new LogoError("unreadable"));
-    };
-    image.src = objectUrl;
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new LogoError("unreadable"));
+    image.src = url;
   });
+}
+
+async function loadFile(file: File): Promise<HTMLImageElement> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    return await loadImage(objectUrl);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 function drawImage(image: HTMLImageElement, maxSide: number): HTMLCanvasElement {
@@ -122,8 +127,8 @@ function hasTransparency(canvas: HTMLCanvasElement): boolean {
 }
 
 /** The largest copy that fits in the limit of the API. */
-async function makeSmallCopy(image: HTMLImageElement): Promise<string> {
-  for (const side of LOGO_SIDES) {
+async function makeSmallCopy(image: HTMLImageElement, sides = LOGO_SIDES): Promise<string> {
+  for (const side of sides) {
     const canvas = drawImage(image, side);
     const png = await encodeCanvas(canvas, "image/png");
     if (png.length <= MAX_LOGO_DATA_URL_LENGTH) return png;
@@ -141,11 +146,19 @@ export async function prepareLogo(file: File): Promise<PreparedLogo> {
   if (file.size > MAX_LOGO_FILE_SIZE) throw new LogoError("size");
   if (!isCompletePng(await file.arrayBuffer())) throw new LogoError("unreadable");
 
-  const [image, original] = await Promise.all([loadImage(file), readAsDataUrl(file)]);
+  const [image, original] = await Promise.all([loadFile(file), readAsDataUrl(file)]);
   const canKeepOriginal =
     file.type !== "image/webp" && original.length <= MAX_LOGO_DATA_URL_LENGTH;
   return {
     preview: await encodeCanvas(drawImage(image, MAX_PREVIEW_LOGO_SIDE), "image/png"),
     image: canKeepOriginal ? original : await makeSmallCopy(image),
   };
+}
+
+/**
+ * The logo of a PDF, as a PNG or a JPEG. It is a new copy: a PDF cannot hold a
+ * WebP picture, and PDF readers do not turn a photo as its camera data says.
+ */
+export async function prepareLogoForPdf(logo: string): Promise<string> {
+  return makeSmallCopy(await loadImage(logo), PDF_LOGO_SIDES);
 }

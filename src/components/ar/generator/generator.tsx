@@ -197,6 +197,7 @@ function Generator({ account }: { account: Account }) {
         logoSize: design.logoSize,
         logoMargin: design.logoMargin,
         logoOverscan: design.logoOverscan,
+        isVectorPdf: true,
       });
       const record = payload && (await recordCode(payload, isSignedIn));
       void record?.isSaved?.then((isSaved) => {
