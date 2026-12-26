@@ -87,15 +87,20 @@ function splitLetters(text: string): string[] {
   return Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
 }
 
-/** "050 123 4567", "+966 50 123 4567", and "050-123-4567". */
-const NUMBER_PARTS = /\+?\p{Nd}+(?:(?: \p{Nd}+)+|(?:-\p{Nd}+){2,})/gu;
+const NUMBER_PARTS = /\+?\p{Nd}+(?:[ -]\p{Nd}+)+/gu;
+/** "+966 50 123 4567" and "050-123-4567". "2 101" is two numbers: a building
+ * and a room. */
+const PHONE_NUMBER = /^\+|(?:\p{Nd}[ -]?){7}/u;
 
 /** In a text from right to left, the parts of a phone number would change their
  * places. These marks keep them from left to right, and nobody sees them. They
  * do not isolate the number, so it stays behind "HP LaserJet" in "HP LaserJet
- * 400 13". */
-export function keepNumberOrder(text: string): string {
-  return text.replace(NUMBER_PARTS, "\u202d$&\u202c");
+ * 400 13". `line` can be a part of the name. */
+export function keepNumberOrder(name: string, line = name): string {
+  const phones = name.match(NUMBER_PARTS)?.filter((number) => PHONE_NUMBER.test(number)) ?? [];
+  return line.replace(NUMBER_PARTS, (part) =>
+    phones.some((phone) => phone.includes(part)) ? `\u202d${part}\u202c` : part,
+  );
 }
 
 const RTL_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;

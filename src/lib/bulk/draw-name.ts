@@ -98,7 +98,7 @@ function drawLines(
   const anchor = { left: space, center: width / 2, right: width - space }[align];
   lines.forEach((line, index) => {
     context.fillText(
-      keepNumberOrder(line),
+      keepNumberOrder(name, line),
       (x + anchor) * scale,
       (y + top + (index + 0.5) * lineHeight) * scale,
     );

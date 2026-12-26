@@ -153,7 +153,7 @@ describe("keepNumberOrder", () => {
   });
 
   it("does not change other names", () => {
-    for (const name of ["طاولة 12", "من 5 - 10", "من 5-10", "Table 7", "غرفة 1، دور 2"]) {
+    for (const name of ["طاولة 12", "من 5 - 10", "من 5-10", "Table 7", "غرفة 1، دور 2", "مبنى 2 101", "طابق 1 12 غرفة", "قاعة ٢ ١٠١", "مبنى 2 101 5", "مبنى 1234، غرفة 567"]) {
       expect(show(name)).toBe(name);
     }
   });

@@ -201,9 +201,10 @@ describe("the label sheet", () => {
   });
 
   it("keeps the parts of a phone number in their sequence", async () => {
-    const { rows } = readList("مكتب 050 123\thttps://example.com/1");
+    // The number is on two lines.
+    const { rows } = readList("مكتب 050 123 4567\thttps://example.com/1");
     const [{ lines }] = await openSheet(rows.map((row) => ({ row, data: row.content, shortLink: null })));
-    expect(lines.map(({ text }) => text).join(" ")).toBe("مكتب \u202d050 123\u202c");
+    expect(lines.map(({ text }) => text).join(" ")).toBe("مكتب \u202d050 123\u202c 4567");
   });
 
   it("repeats a code with its name, also on small labels", async () => {
