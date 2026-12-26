@@ -190,7 +190,9 @@ export function readList(
     const wrong = (problem: RowProblem, more?: Pick<WrongRow, "sameAs" | "acceptable">) =>
       wrongRows.push({ ...getPlace(row), problem, cells: getShownCells(row), ...more });
 
-    const hasLink = "isLink" in read && read.isLink;
+    // A Wi-Fi code is not a link, but it is in the correct column.
+    const hasLink =
+      ("isLink" in read && read.isLink) || row.addresses[reading.contentColumn]?.isFull;
     const hasLinkElsewhere = row.addresses.some(
       (address, column) => address?.isFull && column !== reading.contentColumn,
     );
