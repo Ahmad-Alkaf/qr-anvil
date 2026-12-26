@@ -83,7 +83,7 @@ function isCellEnd(text: string, at: number, mark: string): boolean {
  * Phones add the first ones to a copied text. */
 const HIDDEN = "\\u061c\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff";
 const SPACES = new RegExp(`[ ${HIDDEN}]*`, "y");
-const ENDS = new RegExp(`^[\\s${HIDDEN}]+|[\\s${HIDDEN}]+$`, "g");
+const SPACE = new RegExp(`[\\s${HIDDEN}]`);
 
 function skipSpaces(text: string, from: number): number {
   return getMatchEnd(SPACES, text, from) ?? from;
@@ -155,9 +155,10 @@ const FIELDS = /(?:WIFI|MECARD|MATMSG):(?:[A-Z][A-Z0-9-]*:(?:\\.|[^;\\\r\n])*;)+
 const FIELD_START = /[A-Z][A-Z0-9-]*:/iy;
 /** A contact or an event. It has more than one line. */
 const BLOCK = /BEGIN:(VCARD|VCALENDAR|VEVENT)\b(?:(?!BEGIN:\1)[^])*?END:\1/iy;
-/** A map link up to its last pair of coordinates: "@24.7136,46.6753,15z". */
+/** A map link up to its last pair of coordinates: "@24.7136,46.6753,15z". A
+ * domain has at most 253 letters. */
 const MAP_LINK =
-  /https?:\/\/(?:[^\s/?#,;]*\b(?:maps?|waze|openstreetmap)\b[^\s/?#,;]*|[^\s/?#,;]+\/maps?\b)(?:(?:(?![,;]https?:)[^\s"])*?[@=/:]-?\d{1,3}\.\d+,-?\d{1,3}\.\d+(?:,-?\d+(?:\.\d+)?[a-z]\b)*)+/iy;
+  /https?:\/\/(?=[^\s/?#,;]*\b(?:maps?|waze|openstreetmap)\b|[^\s/?#,;]+\/maps?\b)[^\s/?#,;]{1,253}(?:(?:(?![,;]https?:)[^\s"])*?[@=/:]-?\d{1,3}\.\d+,-?\d{1,3}\.\d+(?:,-?\d+(?:\.\d+)?[a-z]\b)*)+/iy;
 const PLACE =
   /geo:-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?(?:;(?:crs|u)=[\w.-]+)*(?:\?\w+=(?:-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?)?)?/iy;
 const CALL = /tel:[+\d().*#-]+(?:;(?:ext|isub|phone-context)=[\w.+-]+)+/iy;
@@ -191,7 +192,13 @@ function getCompleteEnd(text: string, from: number, mark: string): number {
 const NOT_A_LETTER = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]|\p{Cs}/gu;
 
 function cleanText(text: string): string {
-  return text.replace(NOT_A_LETTER, "").replace(ENDS, "");
+  const letters = text.replace(NOT_A_LETTER, "");
+  // One pattern for the spaces at the end needs seconds in a text of only spaces.
+  let end = letters.length;
+  while (end > 0 && SPACE.test(letters.charAt(end - 1))) end--;
+  let start = 0;
+  while (start < end && SPACE.test(letters.charAt(start))) start++;
+  return letters.slice(start, end);
 }
 
 /** One row of text for these cells, as `splitRows` reads it again. */
