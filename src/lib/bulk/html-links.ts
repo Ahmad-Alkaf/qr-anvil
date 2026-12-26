@@ -29,12 +29,14 @@ export function findHiddenLinks(plain: string, html: string, parse = parseHtml):
     link !== null && !shownLinks.has(link) && (!findAddress(text) || text.endsWith("…"));
   if (!Array.from(document.querySelectorAll("a, td"), getCell).some(isHidden)) return null;
 
-  const table = getTable(document);
-  const htmlRows = table.map((row) => Array.from(row, (cell) => cell?.text ?? ""));
+  const allRows = getTable(document);
   const plainRows = splitRows(plain, "tab").map(({ cells }) => cells.map(({ value }) => value));
-  if (getLetters(htmlRows.flat().join("")) !== getLetters(plainRows.flat().join(""))) {
-    return { list: null };
-  }
+  const letters = getLetters(plainRows.flat().join(""));
+  const hasLetters = (part: "text" | "textWithPictures") =>
+    getLetters(allRows.flatMap((row) => row.map((cell) => cell?.[part] ?? "")).join("")) === letters;
+  if (!hasLetters("text") && !hasLetters("textWithPictures")) return { list: null };
+  const table = allRows.filter((cells) => cells.some((cell) => cell?.text || cell?.link));
+  const htmlRows = table.map((row) => Array.from(row, (cell) => cell?.text ?? ""));
   // In the plain text of a web page, a cell with two lines looks like two rows.
   // Then only the HTML text has the correct rows.
   const isSameTable = getKey(htmlRows) === getKey(plainRows);
@@ -74,15 +76,19 @@ export function findHiddenLinks(plain: string, html: string, parse = parseHtml):
 }
 
 interface HtmlCell {
+  /** Without the descriptions of the pictures. Nobody sees them on the page, so
+   * they are not names for the codes. */
   text: string;
+  /** A browser writes the descriptions into the plain text. */
+  textWithPictures: string;
   link: string | null;
 }
 
 /** A table with cells over very many rows needs too much time. */
 const MAX_CELLS = 100_000;
 
-/** The rows with a text or a link. A cell over two columns or rows has empty
- * cells after it, as in the plain text of a spreadsheet. */
+/** A cell over two columns or rows has empty cells after it, as in the plain text
+ * of a spreadsheet. */
 function getTable(document: Document): (HtmlCell | undefined)[][] {
   const table: (HtmlCell | undefined)[][] = [];
   const rows = document.querySelectorAll("tr");
@@ -100,7 +106,7 @@ function getTable(document: Document): (HtmlCell | undefined)[][] {
       }
     }
   }
-  return table.filter((cells) => cells.some((cell) => cell?.text || cell?.link));
+  return table;
 }
 
 function getCell(element: Element): HtmlCell {
@@ -110,13 +116,15 @@ function getCell(element: Element): HtmlCell {
     .flatMap((node) => ["href", "data-sheets-hyperlink"].map((name) => node.getAttribute(name)))
     .filter((link) => link !== null && /^https?:\/\/\S+$/i.test(link));
   // With two different links in one cell, the page cannot know the correct one.
-  return { text, link: new Set(links).size === 1 ? links[0] : null };
+  const link = new Set(links).size === 1 ? links[0] : null;
+  return { text, textWithPictures: getText(element, true), link };
 }
 
 /** The text with a space for each new line. */
-function getText(node: Node): string {
+function getText(node: Node, hasPictures = false): string {
   if (node.nodeName === "#text") return node.nodeValue ?? "";
-  const text = Array.from(node.childNodes, getText).join("");
+  if (node.nodeName === "IMG" && hasPictures) return (node as Element).getAttribute("alt") ?? "";
+  const text = Array.from(node.childNodes, (child) => getText(child, hasPictures)).join("");
   return /^(?:BR|DIV|P|LI)$/.test(node.nodeName) ? ` ${text} ` : text;
 }
 

@@ -169,6 +169,36 @@ describe("a table of a web page", () => {
     }
   });
 
+  it("reads a table with photos", () => {
+    const photo = (text: string) => `<img src="1.jpg" alt="${text}">`;
+    const html = toHtml([
+      [photo("Our shop"), "", "", ""],
+      ["Image", "Product", "Price", "Shop page"],
+      [photo("A red cup on a table"), "Cup", "$5", `<a href="${E}/cup">View</a>`],
+      [photo("A box"), "Box", "$7", `<a href="${E}/box">View</a>`],
+    ]);
+    const withPhotos = "Our shop\t\t\t\nImage\tProduct\tPrice\tShop page\nA red cup on a table\tCup\t$5\tView\nA box\tBox\t$7\tView";
+    const withoutPhotos = "\t\t\t\nImage\tProduct\tPrice\tShop page\n\tCup\t$5\tView\n\tBox\t$7\tView";
+    // Nobody sees the description of a photo, so it is not a name.
+    for (const plain of [withPhotos, withoutPhotos]) {
+      const list = show(plain, html);
+      expect(list).toBe(`Image\tProduct\tPrice\tShop page\n\tCup\t$5\t${E}/cup\n\tBox\t$7\t${E}/box`);
+      expect(read(list)).toEqual([`Cup=${E}/cup`, `Box=${E}/box`]);
+    }
+    expect(show(withPhotos.replace("A box", "A bag"), html)).toBe("lost");
+  });
+
+  it("reads a picture with a description as the link", () => {
+    const open = (page: string) => `<a href="${E}/${page}"><img src="open.svg" alt="Open"></a>`;
+    const list = show("Pump 1\tOpen\nPump 2\tOpen", toHtml([["Pump 1", open("1")], ["Pump 2", open("2")]]));
+    expect(list).toBe(`Pump 1\t${E}/1\nPump 2\t${E}/2`);
+  });
+
+  it("does not look at the kind of the quotes", () => {
+    const html = toHtml([["“Big” table", `<a href="${E}/1">Open</a>`], ["Bar", `<a href="${E}/2">Open</a>`]]);
+    expect(read(show('"Big" table\tOpen\nBar\tOpen', html))).toEqual([`"Big" table=${E}/1`, `Bar=${E}/2`]);
+  });
+
   it("can have links only", () => {
     const html = toHtml([[`<a href="${E}/1">${icon}</a>`], [`<a href="${E}/2">${icon}</a>`]]);
     expect(show("\n", html)).toBe(`${E}/1\n${E}/2`);
