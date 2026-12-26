@@ -17,7 +17,7 @@ const DOMAIN = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[:/?#]\S*)?$/i;
 
 /** "Table 1 https://example.com": a name and a link with only a space between
  * them, or with a mark that is not the separator of the list. */
-const NAME_THEN_LINK = /^(.*?[^\s:,;،؛–—-])[\s:,;،؛–—-]+(https?:\/\/\S+)$/i;
+const NAME_THEN_LINK = /^(.*?[^\s:,;،؛|–—-])[\s:,;،؛|–—-]+(https?:\/\/\S+)$/i;
 
 /** The address or the code in a cell. */
 export interface FoundAddress {
