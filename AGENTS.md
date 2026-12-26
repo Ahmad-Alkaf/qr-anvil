@@ -27,6 +27,14 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 - `src/lib/ar/clerk-text.ts` corrects and completes the Arabic text of `@clerk/localizations`. Keep that package at the version that `@clerk/ui` needs.
 - `public/og/ar.png` is a screenshot of `scripts/og-ar.html`, because `next/og` does not join Arabic letters.
 
+### Codes from a list
+
+- `/bulk-qr-code-generator` and `/ar/bulk-qr-code-generator` are one tool (`src/components/bulk/`, logic in `src/lib/bulk/`). Its text comes as a prop (`text-en.ts`, `text-ar.ts`), so each page loads only its own language. Use logical classes (`ps-`, `text-start`), and do not put a shared component in `components/ar`: the English stylesheet does not read that folder.
+- The squares of a code come from the matrix of `qr-code-styling` (`code-matrix.ts`, a private field with a test). The drawing is our own: PNG with whole pixels, SVG with one path, PDF with shapes. The logo needs version 3 or higher, because in a smaller code it covers the format squares.
+- The sheet is a PDF and not a print page, because the sizes must be exact. `pdf-lib` does not join Arabic letters, so the names are pictures that a canvas draws. `sheet.ts` has the sizes of all sheets in mm, and the preview and the PDF use the same functions.
+- The ZIP writer (`zip.ts`) does not compress, because PNG files are compressed already.
+- Tracked codes of a list use the same reservation, activation, and limit as a single code (`editable-codes.ts`). `GET /api/qr/bulk` gives the codes of the account and the new codes that the limit permits now. A row with the same name and address as a saved code uses that code, so a second try makes no code twice.
+
 ### Deployment
 
 - Host: **Coolify** with the repository `Dockerfile` (Next.js `output: "standalone"`). The entrypoint runs `prisma migrate deploy` and then `node server.js`. Health check: `/api/health`.
