@@ -5,6 +5,8 @@ import {
   getNameRank,
   getReadings,
   getUsualCount,
+  isNumberTitle,
+  isUsualTitle,
   LINK_HEADING,
   MAX_OPTIONS,
   type FixedChoices,
@@ -301,7 +303,10 @@ function getView(text: string, table: Table, reading: Reading, choices: ListChoi
   );
   // An empty column after the last separator is not a column of the user.
   while (columns.length > 1 && !columns.at(-1)) columns.pop();
-  const nameColumn = getNameColumn(rows, columns, headings, reading, choices.nameColumn);
+  const nameColumn =
+    choices.nameColumn !== undefined && choices.nameColumn < columns.length
+      ? choices.nameColumn
+      : getNameColumn(rows, columns, headings, reading.contentColumn, table.hasAddresses);
   const cells = rows.map((row) => getNameAndContent(row, nameColumn, reading.contentColumn));
   return { table, reading, nameColumn, columns, rows, cells };
 }
@@ -310,17 +315,23 @@ function getNameColumn(
   rows: TableRow[],
   columns: string[],
   headings: string[],
-  { contentColumn }: Reading,
-  chosen: number | undefined,
+  contentColumn: number,
+  hasAddresses: boolean,
 ): number {
-  if (chosen !== undefined && chosen < columns.length) return chosen;
-  const getRank = (index: number) => getNameRank(headings[index] ?? "");
+  const all = columns.flatMap((_, index) => (index === contentColumn ? [] : [index]));
+  // "Guest | Table | Meal": in a list of texts, only a number before "Table"
+  // tells that the tables are the names.
+  const isUsualName = hasAddresses || isNumberTitle(headings[all[0]] ?? "");
+  const getRank = (index: number) => {
+    const rank = getNameRank(headings[index] ?? "");
+    return rank === 1 && !isUsualName ? 0 : rank;
+  };
   /** False for a column with merged cells: only the first row of a group has a text. */
   const isFilled = (index: number) =>
     rows.filter(({ cells }) => cells[index]?.value).length * 2 > rows.length;
-  const others = columns
-    .flatMap((_, index) => (index === contentColumn ? [] : [index]))
-    .toSorted((a, b) => getRank(b) - getRank(a) || Number(isFilled(b)) - Number(isFilled(a)));
+  const others = all.toSorted(
+    (a, b) => getRank(b) - getRank(a) || Number(isFilled(b)) - Number(isFilled(a)),
+  );
   const isMostly = (index: number, isKind: (value: string) => boolean) => {
     const values = rows.map(({ cells }) => cells[index]?.value ?? "").filter(Boolean);
     return values.filter(isKind).length * 2 > values.length;
@@ -415,17 +426,18 @@ function getExampleRows(views: View[]): number[] {
   return examples.sort((a, b) => a - b);
 }
 
-/** Titles in the first row, and below it a number in each name or in each
- * content, or the same text in each content. */
+/** The page shows the choice for the heading, not selected. The first row has only
+ * titles, and one is a usual word, or below it there is a number, a link, or an email
+ * address in each content, a number in each name, or the same text in each content. */
 function mayHaveHeading([first, ...others]: RowCells[]): boolean {
+  if (!first?.content || others.length === 0) return false;
+  if (/\p{Nd}/u.test(first.name + first.content) || findAddress(first.content)) return false;
+  if (isUsualTitle(first.name) || isUsualTitle(first.content)) return true;
   return (
     others.length > 1 &&
     first.name !== "" &&
-    first.content !== "" &&
-    !/\d/.test(first.name + first.content) &&
-    !findAddress(first.content) &&
-    (others.every(({ content }) => /\d/.test(content) || findAddress(content)) ||
-      others.every(({ name }) => /\d/.test(name)) ||
+    (others.every(({ content }) => /[\p{Nd}@]/u.test(content) || findAddress(content)) ||
+      others.every(({ name }) => /\p{Nd}/u.test(name)) ||
       others.every(({ content }) => content === others[0].content && content !== first.content))
   );
 }

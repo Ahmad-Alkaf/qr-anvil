@@ -48,9 +48,9 @@ export interface Table {
   hasAddresses: boolean;
 }
 
-/** "Device name" and "اسم الجهاز". */
+/** "Device name", "اسم الجهاز", and "أسماء الأجهزة". A woman can have the name "أسماء". */
 const NAME_WORD =
-  /(?:^|[^a-z])names?(?:$|[^a-z])|(?:^|\s)(?:ال)?(?:[اإ]سم|[أا]سماء)(?:$|\s)/i;
+  /(?:^|[^a-z])names?(?:$|[^a-z])|(?:^|\s)(?:(?:ال)?[اإ]سم|ال[أا]سماء)(?:$|\s)|(?:^|\s)[أا]سماء\s+ال/i;
 /** The name of a user, an email address, or a file is not the one of the row. */
 const OTHER_NAME =
   /(?:^|[^a-z])(?:user|e-?mail|file)[\s_-]names?|سم\s(?:ال)?(?:مستخدم|بريد|ملف)/i;
@@ -58,7 +58,14 @@ const OTHER_NAME =
 const NAME_HEADINGS =
   /^(?:labels?|title|room|table|device|item|product|العنوان|عنوان|الغرفة|الطاولة|الجهاز|المنتج)$/i;
 const CONTENT_HEADINGS =
-  /^(?:url|urls|link|links|web ?site|address|web ?address|text|content|contents|data|value|code|serial(?: (?:number|no\.?))?|qr(?: code)?|الرابط|رابط|الروابط|الموقع الإلكتروني|النص|نص|المحتوى|محتوى|الرقم التسلسلي|الكود)$/i;
+  /^(?:url|urls|link|links|web ?site|address|web ?address|text|messages?|content|contents|data|value|code|serial(?: (?:number|no\.?))?|qr(?: code)?|الرابط|رابط|الروابط|الموقع الإلكتروني|النص|نص|الرسالة|رسالة|المحتوى|محتوى|الرقم التسلسلي|الكود)$/i;
+/** "Asset tag", "SKU", and "كود المنتج". */
+const ID_HEADING =
+  /(?:^|[^a-z])(?:ids?|sku|isbn|ean|upc|gtin|imei|bar ?code|code|serial|tag)$|^(?:ال)?(?:كود|باركود|رمز)(?:$|\s)/i;
+/** "No." is often only the number of the row, so it does not tell the content. */
+const NUMBER_HEADING = /^no\.?$|(?:^|[^a-z])(?:no\.|numbers?)$|^(?:ال)?رقم(?:$|\s)/i;
+const EMAIL_HEADING =
+  /(?:^|[^a-z])e-?mails?(?: address)?$|(?:^|\s)(?:ال)?(?:بريد|[إا]يميل)(?:$|\s)/i;
 /** The heading of a column that has only links. */
 export const LINK_HEADING =
   /^(?:url|urls|link|links|web ?site|web ?address|الرابط|رابط|الروابط|الموقع الإلكتروني)$/i;
@@ -74,6 +81,19 @@ const MAX_MIDDLE_ENDS = 2;
 export function getNameRank(heading: string): number {
   if (NAME_WORD.test(heading) && !OTHER_NAME.test(heading)) return 2;
   return NAME_HEADINGS.test(heading) ? 1 : 0;
+}
+
+/** True for a usual word of a heading. A name or a text can have the same word. */
+export function isUsualTitle(text: string): boolean {
+  return (
+    isNumberTitle(text) ||
+    [NAME_WORD, NAME_HEADINGS, CONTENT_HEADINGS, EMAIL_HEADING].some((words) => words.test(text))
+  );
+}
+
+/** "SKU", "Asset tag", and "No.": the names are in another column. */
+export function isNumberTitle(text: string): boolean {
+  return ID_HEADING.test(text) || NUMBER_HEADING.test(text);
 }
 
 /** All meanings that the list does not exclude, with the strict reading of a
@@ -118,16 +138,28 @@ function readTable(lines: TableRow[], separator: Separator, hasHeading?: boolean
   };
 }
 
-/** The first row is a heading when it has the usual words, or when it has only
- * titles, and one is a name, or the rows below it have links. */
+const DIGIT = /\p{Nd}/u;
+
+/** The first row stays a normal row until there is a clear sign: the word for the
+ * content, titles above links, or two usual words. One usual word, as in
+ * "Table | Oak wood", needs a column with a number or an email address in each
+ * row below it. */
 function isHeading([first, ...others]: Row[]): boolean {
   if (others.length === 0 || first.addresses.some(Boolean)) return false;
-  const titles = first.cells.map(({ value }) => value).filter(Boolean);
+  const titles = first.cells.map(({ value }) => value);
   if (titles.some((title) => CONTENT_HEADINGS.test(title))) return true;
   // A serial number, an email address, or a sentence is not a title.
-  if (titles.length < 2 || titles.some((title) => /[\d@?!؟]/.test(title))) return false;
+  if (titles.some((title) => DIGIT.test(title) || /[@?!؟]/.test(title))) return false;
+  const isMost = (count: number) => count * 2 > others.length;
   const linkCount = others.filter(({ addresses }) => addresses.some(Boolean)).length;
-  return linkCount * 2 > others.length || titles.some((title) => getNameRank(title) > 0);
+  if (isMost(linkCount) && titles.filter(Boolean).length > 1) return true;
+  const usualCount = titles.filter(isUsualTitle).length;
+  const isInEachRow = (sign: RegExp) =>
+    titles.some((title, index) => {
+      const values = others.map(({ cells }) => cells[index]?.value ?? "").filter(Boolean);
+      return title && isMost(values.length) && values.every((value) => sign.test(value));
+    });
+  return usualCount > 1 || (usualCount === 1 && (isInEachRow(DIGIT) || isInEachRow(/@/)));
 }
 
 /** The cells up to the last one with a text. */
@@ -232,19 +264,23 @@ function getContentColumns({ separator, heading, body }: Table, columnCount: num
     return [...texts, ...columns];
   }
 
-  // Only texts. The usual sequence is the name and then the text.
+  // Only texts. The sequence is the name and then the text, until the headings
+  // tell another one. "Guest | Table" does not.
   const named = indexes.filter((index) => CONTENT_HEADINGS.test(headings[index]));
   if (named.length === 1) return named;
   if (columnCount < 3) {
-    // "Asset ID | Asset name"
-    const isNameLast = columnCount === 2 && getNameRank(headings[0]) < getNameRank(headings[1]);
+    const [first, second = ""] = headings;
+    // "Asset tag | Asset name" and "SKU | Product"
+    const isNameLast =
+      getNameRank(first) < 2 &&
+      (getNameRank(second) === 2 || (ID_HEADING.test(first) && !ID_HEADING.test(second)));
     return [isNameLast ? 0 : columnCount - 1];
   }
   // Rows with different numbers of cells: the texts have the separator in them.
   if (!heading && separator !== "tab" && getUsualCount(body).share <= 0.5) return [1];
   const columns = indexes.filter(
     (index) =>
-      getNameRank(headings[index]) === 0 &&
+      getNameRank(headings[index]) < 2 &&
       body.filter(({ cells }) => cells[index]?.value).length * 2 > body.length,
   );
   return columns.length > 0 ? columns.slice(0, MAX_OPTIONS) : [1];

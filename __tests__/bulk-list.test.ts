@@ -99,8 +99,9 @@ describe("readList", () => {
     expect(getProblems("Printer,SN-1\nTable 1,https://example.com/1")).toEqual(["1: text"]);
     expect(readList("Device,Tag\nPrinter,A-1\nScanner,A-2").hasHeading).toBe(true);
     // The page shows the choice when the first row has only titles.
-    expect(readList("Asset,Tag\nPrinter,A-1\nScanner,A-2").mayHaveHeading).toBe(true);
-    expect(readList("Tag,Asset\nA-1,Printer\nA-2,Scanner").mayHaveHeading).toBe(true);
+    expect(readList("Asset,Shelf\nPrinter,A-1\nScanner,A-2").mayHaveHeading).toBe(true);
+    expect(readList("Shelf,Asset\nA-1,Printer\nA-2,Scanner").mayHaveHeading).toBe(true);
+    expect(readList("Guest,Contact\nSara,sara@example.com\nOmar,omar@example.com").mayHaveHeading).toBe(true);
     expect(readList("Part\tManual\nPump 1\tOpen\nPump 2\tOpen").mayHaveHeading).toBe(true);
     expect(readList("Cup,Red\nBox,Blue\nPen,Green").mayHaveHeading).toBe(false);
     expect(readList("Cup,Open\nBox,Open\nPen,Open").mayHaveHeading).toBe(false);

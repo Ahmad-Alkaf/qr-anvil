@@ -234,7 +234,7 @@ describe("a list with columns", () => {
 
   it("reads the first row again after the user deleted the heading", async () => {
     const page = await openTool();
-    await enter(page, "Asset\tTag\nPrinter\tA-1\nScanner\tA-2");
+    await enter(page, "Asset\tShelf\nPrinter\tA-1\nScanner\tA-2");
     expect(page.has("3 texts are ready")).toBe(true);
     await page.fire(page.fields({ type: "checkbox" }).find(({ parentNode }) => parentNode!.textContent.includes("Asset"))!, "onChange", { target: { checked: true } });
     expect(page.has("2 texts are ready")).toBe(true);

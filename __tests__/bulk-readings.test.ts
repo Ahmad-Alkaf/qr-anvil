@@ -17,6 +17,8 @@ interface ListCase {
   /** The contents of the choices, and the codes after the last answer. */
   asks?: string[];
   last?: string[];
+  /** True when the page shows the choice for the heading, not selected. */
+  hasBox?: boolean;
   /** The headings of the choices. */
   heads?: string[];
   /** The first row that is the example of the question. */
@@ -136,10 +138,41 @@ const SURE: ListCase[] = [
   { is: "the number of a product first", list: rows("SKU,Product", "6281001,Cola", "6281002,Water"), codes: ["Cola=6281001", "Water=6281002"] },
   { is: "the number of a person first (Arabic)", list: rows("رقم الموظف\tاسم الموظف", "1001\tسارة", "1002\tعمر"), codes: ["سارة=1001", "عمر=1002"] },
   { is: "the number of a product first (Arabic)", list: rows("الباركود\tالمنتج", "6281001\tكولا", "6281002\tماء"), codes: ["كولا=6281001", "ماء=6281002"] },
+  { is: "the tag first", list: rows("Asset tag\tDescription", "A-1\tPrinter", "A-2\tScreen"), codes: ["Printer=A-1", "Screen=A-2"] },
+  { is: "the code of a product first (Arabic)", list: rows("كود المنتج\tالصنف", "A1\tكوب", "A2\tصندوق"), codes: ["كوب=A1", "صندوق=A2"] },
+  { is: "the barcode of a product, not its name", list: rows("Barcode name\tTag", "Cup\tA-1", "Box\tA-2"), codes: ["Cup=A-1", "Box=A-2"] },
+  { is: "a heading above numbers only", list: rows("Barcode", "6281001", "6281002"), codes: ["=6281001", "=6281002"] },
+  { is: "a heading above email addresses only", list: rows("Email", "sara@example.com", "omar@example.com"), codes: ["=sara@example.com", "=omar@example.com"] },
+
+  // Each other word keeps the sequence: the name, and then the text.
+  { is: "guests and their tables", list: rows("Guest\tTable", "Sara Ali\t5", "Omar Saleh\t7"), codes: ["Sara Ali=5", "Omar Saleh=7"] },
+  { is: "guests and their tables (Arabic)", list: rows("الضيف\tالطاولة", "سارة\t٥", "عمر\t٧"), codes: ["سارة=٥", "عمر=٧"] },
+  { is: "employees and their devices", list: rows("Employee,Device", "Sara Ali,Laptop 14", "Omar Saleh,Laptop 15"), codes: ["Sara Ali=Laptop 14", "Omar Saleh=Laptop 15"] },
+  { is: "a phone that one person does not have", list: rows("Name\tPhone", "Sara\t0501234567", "Omar\t", "Mia\t0507654321"), codes: ["Sara=0501234567", "Mia=0507654321"], wrong: ["3: no-content"] },
+  { is: "employees and their email addresses", list: rows("Employee\tWork email", "Sara\tsara@example.com", "Omar\tomar@example.com"), codes: ["Sara=sara@example.com", "Omar=omar@example.com"] },
+  { is: "the number of the row before a text", list: rows("No.\tQuestion", "1\tWhat is a plant?", "2\tWhat is a star?"), codes: ["1=What is a plant?", "2=What is a star?"] },
+  { is: "names and messages", list: rows("Name\tMessage", "Sara\tWelcome", "Omar\tThank you"), codes: ["Sara=Welcome", "Omar=Thank you"] },
+  { is: "products with a usual word", list: rows("Product\tPrice", "Table\t50", "Chair\t20"), codes: ["Table=50", "Chair=20"] },
+
+  // One usual word proves nothing: the first row stays, and the user has the choice.
+  { is: "employees and their rooms, without a number", list: rows("Equipment\tRoom", "Pump A\tNorth", "Pump B\tSouth"), hasBox: true, codes: ["Equipment=Room", "Pump A=North", "Pump B=South"] },
+  { is: "customers and their addresses (Arabic)", list: rows("العميل\tالعنوان", "سارة\tحي النخيل", "عمر\tحي العليا"), hasBox: true, codes: ["العميل=العنوان", "سارة=حي النخيل", "عمر=حي العليا"] },
+  { is: "furniture", list: rows("Table,Oak wood", "Chair,Pine wood", "Lamp,Steel"), hasBox: true, codes: ["Table=Oak wood", "Chair=Pine wood", "Lamp=Steel"] },
+  { is: "furniture only", list: rows("Table", "Chair", "Lamp"), hasBox: true, codes: ["=Table", "=Chair", "=Lamp"] },
+  { is: "words of two languages", list: rows("Tisch\tTable", "Stuhl\tChair"), hasBox: true, codes: ["Tisch=Table", "Stuhl=Chair"] },
+  { is: "sentences with a comma", list: rows("My name is Sara, I am new here", "Good morning, how is your day"), hasBox: true, codes: ["My name is Sara=I am new here", "Good morning=how is your day"] },
+  { is: "one person without an email address", list: rows("Sara\tSales", "Omar\tomar@example.com", "Mia\tmia@example.com"), hasBox: true, codes: ["Sara=Sales", "Omar=omar@example.com", "Mia=mia@example.com"] },
+  { is: "a woman with the name أسماء", list: rows("أسماء محمد\tمعلمة", "سارة علي\tطبيبة"), codes: ["أسماء محمد=معلمة", "سارة علي=طبيبة"] },
+  { is: "a woman with the name أسماء in the second column", list: rows("معلمة\tأسماء محمد", "طبيبة\tسارة علي"), codes: ["معلمة=أسماء محمد", "طبيبة=سارة علي"] },
+  { is: "a woman with the name أسماء, and numbers", list: rows("أسماء محمد\tمعلمة", "سارة علي\t1002", "هدى صالح\t1003"), hasBox: true, codes: ["أسماء محمد=معلمة", "سارة علي=1002", "هدى صالح=1003"] },
+  { is: "the names of students (Arabic)", list: rows("أسماء الطلاب\tالدرجة", "سارة\t90", "عمر\t85"), codes: ["سارة=90", "عمر=85"] },
+  { is: "a number with Arabic digits above links", list: rows("طاولة ١\tقريبا", `طاولة ٢\t${E}/2`, `طاولة ٣\t${E}/3`), codes: [`طاولة ٢=${E}/2`, `طاولة ٣=${E}/3`], wrong: ["1: text"] },
   // Nothing tells the names. The page shows the two columns with an example.
   { is: "the ID first, without a heading", list: rows("1001,Sara Ali", "1002,Omar Saleh"), codes: ["1001=Sara Ali", "1002=Omar Saleh"] },
   { is: "questions, and no heading", list: rows("Your name?,Text field", "Your room?,Number field"), codes: ["Your name?=Text field", "Your room?=Number field"] },
   { is: "a row without its text", list: rows("Printer,SN-001", "Scanner,SN-002", "Kitchen"), codes: ["Printer=SN-001", "Scanner=SN-002"], wrong: ["3: no-content"] },
+  { is: "a row number, a device, and its serial number", list: rows("No.\tDevice\tSerial number", "1\tPrinter\tSN-1"), codes: ["Printer=SN-1"] },
+  { is: "a person, a room, and a code", list: rows("Employee\tRoom\tCode", "Sara\t101\tA-1"), codes: ["Sara=A-1"] },
   { is: "the serial number first (heading)", list: rows("Serial number\tDevice\tFloor", "SN-1\tPrinter\t2"), codes: ["Printer=SN-1"] },
 
   // Rows that need a look of the user.
@@ -195,6 +228,10 @@ const ASKS: ListCase[] = [
   { is: "two titles for a link", list: rows("Name\tWebsite\tMenu link", `Bar\t${E}\t${E}/menu`), row: 2, asks: [E, `${E}/menu`], heads: ["Website", "Menu link"], codes: [`Bar=${E}`], last: [`Bar=${E}/menu`] },
   { is: "an email with commas in its text", list: rows("Help,mailto:help@example.com?subject=Hello, room 5", "Shop,mailto:shop@example.com"), row: 1, asks: ["mailto:help@example.com?subject=Hello", "mailto:help@example.com?subject=Hello, room 5"], codes: ["Help=mailto:help@example.com?subject=Hello", "Shop=mailto:shop@example.com"], last: ["Help=mailto:help@example.com?subject=Hello, room 5", "Shop=mailto:shop@example.com"] },
   { is: "three columns with texts", list: rows("Printer\tSN-001\tFloor 2", "Scanner\tSN-002\tFloor 3"), row: 1, asks: ["Printer", "SN-001", "Floor 2"], codes: ["SN-001=Printer", "SN-002=Scanner"], last: ["Printer=Floor 2", "Scanner=Floor 3"] },
+  { is: "guests, tables, and meals", list: rows("Guest\tTable\tMeal", "Sara Ali\t5\tFish", "Omar Saleh\t7\tBeef"), row: 2, asks: ["Sara Ali", "5", "Fish"], heads: ["Guest", "Table", "Meal"], codes: ["5=Sara Ali", "7=Omar Saleh"], last: ["Sara Ali=Fish", "Omar Saleh=Beef"] },
+  { is: "a name, and two usual words", list: rows("Item name\tRoom\tLabel", "Desk\tHall\tnew", "Lamp\tOffice\told"), row: 2, asks: ["Hall", "new"], heads: ["Room", "Label"], codes: ["Desk=Hall", "Lamp=Office"], last: ["Desk=new", "Lamp=old"] },
+  { is: "employees with an email address", list: rows("Employee\tDepartment\tEmail", "Sara\tSales\tsara@example.com", "Omar\tHelp\tomar@example.com"), row: 2, asks: ["Sara", "Sales", "sara@example.com"], heads: ["Employee", "Department", "Email"], codes: ["Sales=Sara", "Help=Omar"], last: ["Sara=sara@example.com", "Omar=omar@example.com"] },
+  { is: "furniture with three columns", list: rows("Table\tOak\tHall", "Chair\tPine\tRoof", "Lamp\tSteel\tBar"), row: 2, asks: ["Chair", "Pine", "Roof"], codes: ["Oak=Table", "Pine=Chair", "Steel=Lamp"], last: ["Table=Hall", "Chair=Roof", "Lamp=Bar"] },
   { is: "six columns with texts", list: rows("a1\tb1\tc1\td1\te1\tf1", "a2\tb2\tc2\td2\te2\tf2"), row: 1, asks: ["a1", "b1", "c1", "d1", "e1", "f1"], codes: ["b1=a1", "b2=a2"], last: ["a1=f1", "a2=f2"] },
   { is: "names and texts with commas", list: rows("Card 1, Happy birthday, Sara!", "Card 2, Congratulations, Omar, and good luck"), row: 1, asks: ["Card 1, Happy birthday, Sara!", "Happy birthday", "Happy birthday, Sara!"], codes: ["=Card 1, Happy birthday, Sara!", "=Card 2, Congratulations, Omar, and good luck"], last: ["Card 1=Happy birthday, Sara!", "Card 2=Congratulations, Omar, and good luck"] },
   { is: "names and texts with the same number of commas (Arabic)", list: rows("غرفة 1، أهلًا بكم، كلمة السر 1234", "غرفة 2، أهلًا بكم، كلمة السر 5678"), row: 1, asks: ["غرفة 1", "أهلًا بكم", "أهلًا بكم، كلمة السر 1234", "كلمة السر 1234"], codes: ["أهلًا بكم=غرفة 1", "أهلًا بكم=غرفة 2"], last: ["غرفة 1=كلمة السر 1234", "غرفة 2=كلمة السر 5678"] },
@@ -207,13 +244,14 @@ const show = ({ rows: codes }: ReadList) => codes.map(({ name, content }) => `${
 const showWrong = ({ wrongRows }: ReadList) => wrongRows.map(({ number, problem }) => `${number}: ${problem}`);
 
 describe("lists with one meaning", () => {
-  it.each([...SURE, ...ASKS.filter(({ asks }) => !asks)])("$is", ({ list, codes, wrong = [], choices }) => {
+  it.each([...SURE, ...ASKS.filter(({ asks }) => !asks)])("$is", ({ list, codes, wrong = [], choices, hasBox }) => {
     // The same list from a Windows file.
     for (const text of [list, `\ufeff${list}\n`]) {
       const read = readList(text, choices);
       expect(read.question?.options).toBeUndefined();
       expect(show(read)).toEqual(codes);
       expect(showWrong(read)).toEqual(wrong);
+      if (hasBox) expect(read).toMatchObject({ hasHeading: false, mayHaveHeading: true });
     }
   });
 });
