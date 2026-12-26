@@ -64,6 +64,9 @@ describe("GET /api/qr/bulk", () => {
       isDirect: false,
       type: "URL",
     });
+    // The page takes the oldest of two equal codes, so the last one must stay
+    // when the newest ones are more than the limit of the answer.
+    expect(mocks.findMany.mock.calls[0][0].orderBy).toEqual({ createdAt: "desc" });
   });
 
   it("works for a new account and without a limit", async () => {
@@ -103,6 +106,8 @@ describe("the name of a new Tracked code", () => {
     const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect((await activate({ name: "x".repeat(256) })).status).toBe(400);
     expect((await activate({ name: 5 })).status).toBe(400);
+    expect((await activate({ name: "Table\u0000 1" })).status).toBe(400);
+    expect((await activate({ name: "Table\u0007 1" })).status).toBe(400);
     log.mockRestore();
   });
 });

@@ -130,7 +130,10 @@ const nameSchema = z.string().trim().max(255);
 
 /** A new Tracked code. A list gives each code its name in the same request. */
 export const trackedActivationSchema = qrGenerateSchema.extend({
-  name: nameSchema.optional(),
+  // The database refuses a NUL character, and no name needs the others.
+  name: nameSchema
+    .regex(/^[^\u0000-\u001f\u007f]*$/, "The name has a character that is not permitted")
+    .optional(),
 });
 
 export type TrackedActivationInput = z.infer<typeof trackedActivationSchema>;
