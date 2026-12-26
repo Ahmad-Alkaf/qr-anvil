@@ -30,10 +30,13 @@ Before work in this repository, read `../AGENTS.md` for shared organization and 
 ### Codes from a list
 
 - `/bulk-qr-code-generator` and `/ar/bulk-qr-code-generator` are one tool (`src/components/bulk/`, logic in `src/lib/bulk/`). Its text comes as a prop (`text-en.ts`, `text-ar.ts`), so each page loads only its own language. Use logical classes (`ps-`, `text-start`), and do not put a shared component in `components/ar`: the English stylesheet does not read that folder.
+- The page never guesses silently what a code opens, because a printed wrong code is expensive. `table.ts` splits the list strictly, `reading.ts` gives each meaning that the list does not exclude (headings, the number of cells, the type of the cells below each other), and `list.ts` asks one question when there is more than one. A text between links needs the user's tap. Do not add a special case to a guess: add the list to `__tests__/bulk-readings.test.ts` with its codes or its question.
 - The squares of a code come from the matrix of `qr-code-styling` (`code-matrix.ts`, a private field with a test). The drawing is our own: PNG with whole pixels, SVG with one path, PDF with shapes. The logo needs version 3 or higher, because in a smaller code it covers the format squares.
 - The sheet is a PDF and not a print page, because the sizes must be exact. `pdf-lib` does not join Arabic letters, so the names are pictures that a canvas draws. `sheet.ts` has the sizes of all sheets in mm, and the preview and the PDF use the same functions.
 - The ZIP writer (`zip.ts`) does not compress, because PNG files are compressed already.
-- Tracked codes of a list use the same reservation, activation, and limit as a single code (`editable-codes.ts`). `GET /api/qr/bulk` gives the codes of the account and the new codes that the limit permits now. A row with the same name and address as a saved code uses that code, so a second try makes no code twice.
+- Tracked codes of a list use the same reservation, activation, and limit as a single code (`editable-codes.ts`). `GET /api/qr/bulk` gives the codes of the account and the new codes that the limit permits now. A row with the same name and address as a saved code uses that code, so a second try makes no code twice. Before a file is made, the page asks for the codes again, so a deleted code is not printed.
+- The list leaves the page at a sign-out, also in another tab (`use-bulk-work.ts`). A change of the list or a setting stops a file that is not complete.
+- `__tests__/bulk-files.test.ts` opens the made ZIP and PDF files and compares the name and the content of each code. `__tests__/bulk-tool.test.ts` runs the page with React, without a browser.
 
 ### Deployment
 
