@@ -52,6 +52,7 @@ export async function makeSheetPdf(
   design: CodeDesign,
   { sheet, hasNames, copies, isRtl, title }: SheetOptions,
   onProgress: OnProgress,
+  signal?: AbortSignal,
 ): Promise<Blob> {
   const paper = PAPER_SIZES[sheet.paper];
   const parts = getLabelParts(sheet, hasNames, isRtl);
@@ -63,7 +64,7 @@ export async function makeSheetPdf(
   const logo = design.logo && (await embedLogo(pdf, design.logo.image));
   const font = parts.name && (await loadNameFont(entries.map(({ row }) => getLabelText(row))));
   const canvas = document.createElement("canvas");
-  const pace = createPacer();
+  const pace = createPacer(signal);
 
   const objects = new Map<CodeEntry, LabelObjects>();
   for (const [index, entry] of entries.entries()) {
@@ -91,6 +92,7 @@ export async function makeSheetPdf(
     drawLabel(page, objects.get(entry)!, logo, parts, place);
   }
   const bytes = await pdf.save({ objectsPerTick: 100 });
+  signal?.throwIfAborted();
   return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
 }
 

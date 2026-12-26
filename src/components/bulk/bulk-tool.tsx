@@ -5,6 +5,7 @@ import { getLevel } from "@/lib/bulk/code-files";
 import { getMaxBytes, getSquareCount, isWideEnough } from "@/lib/bulk/code-size";
 import type { CodeDesign } from "@/lib/bulk/draw-code";
 import type { BulkWork } from "@/lib/bulk/draft";
+import { checkEntries, getRowRanges } from "@/lib/bulk/editable-codes";
 import type { CodeEntry } from "@/lib/bulk/labels";
 import { readList, type ListRow } from "@/lib/bulk/list";
 import {
@@ -28,7 +29,7 @@ import { SheetPreview } from "./sheet-preview";
 import { cardClass } from "./styles";
 import { MODE_ID, useBulkWork } from "./use-bulk-work";
 import { useEditableCodes } from "./use-editable-codes";
-import { useFiles, type FileKind } from "./use-files";
+import { useFiles, type CheckedEntries, type FileKind } from "./use-files";
 
 /** More labels in one file need too much memory on a phone. */
 const MAX_LABELS = 3000;
@@ -45,9 +46,12 @@ const subscribeToNothing = () => () => {};
 export function BulkTool({ text }: { text: BulkText }) {
   const account = useAccount();
   const listRef = useRef<HTMLTextAreaElement>(null);
-  const { work, change, isBack } = useBulkWork(account, listRef);
   const files = useFiles(text);
-  const { forgetResult } = files;
+  const logoFile = useListLogo((logo) => update({ logo }));
+  const { work, change, isBack, visitNumber, isRemoved } = useBulkWork(account, listRef, () => {
+    files.forget();
+    logoFile.stop();
+  });
 
   const design = useMemo<CodeDesign>(
     () => ({ color: work.color, logo: work.logo }),
@@ -59,7 +63,9 @@ export function BulkTool({ text }: { text: BulkText }) {
     () => readList(listText, work.choices, getMaxBytes(level)),
     [listText, work.choices, level],
   );
-  const rows = list.rows.length > 0 ? list.rows : NO_ROWS;
+  const isAsking = list.question !== null && list.question.answer < 0;
+  // Without an answer, a code can be wrong.
+  const rows = list.rows.length > 0 && !isAsking ? list.rows : NO_ROWS;
 
   // The rows are above the step, so they must be on the page first.
   const canScroll = isBack && rows.length > 0;
@@ -93,22 +99,33 @@ export function BulkTool({ text }: { text: BulkText }) {
   });
   const labelCount = entries.length * work.copies;
 
-  const update = (changes: Partial<BulkWork>) => {
-    forgetResult();
+  function update(changes: Partial<BulkWork>) {
+    files.forget();
     change(changes);
-  };
-  const logoFile = useListLogo((logo) => update({ logo }));
+  }
 
   const createEditable = async () => {
-    forgetResult();
+    files.forget();
     await codes.create(design);
+  };
+
+  /** The codes for a file. The user can delete a Tracked code on another page,
+   * so the page asks the account again. */
+  const getEntries = async (): Promise<CheckedEntries> => {
+    if (!entries.some(({ shortLink }) => shortLink)) return { entries };
+    const account = await codes.load();
+    if (!account) return { stop: { cause: "not-checked" } };
+    const checked = checkEntries(entries, account.shortLinks);
+    return checked.lost.length > 0
+      ? { stop: { cause: "lost", rows: getRowRanges(rows, checked.lost) } }
+      : { entries: checked.entries };
   };
 
   const download = (kind: FileKind) => {
     if (codes.run || logoFile.isPreparing) return;
-    if (kind === "zip") void files.makePictures(entries, design, work.format);
+    if (kind === "zip") void files.makePictures(getEntries, design, work.format);
     else {
-      void files.makeSheet(entries, design, {
+      void files.makeSheet(getEntries, design, {
         sheet,
         hasNames: work.hasNames,
         copies: work.copies,
@@ -123,6 +140,12 @@ export function BulkTool({ text }: { text: BulkText }) {
     return has(codes.refused) ? "refused" : "waiting";
   };
 
+  /** Why the list has no codes. */
+  const noRows = isAsking
+    ? text.files.needAnswer
+    : list.wrongRows.length > 0
+      ? text.files.noCodes
+      : text.files.empty;
   const missing = codes.open.length + codes.refused.length;
   const isIncomplete = work.isEditable && entries.length > 0 && missing > 0;
   const hasTooManyLabels = labelCount > MAX_LABELS;
@@ -131,7 +154,12 @@ export function BulkTool({ text }: { text: BulkText }) {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="min-w-0 space-y-5">
         <Step number={1} title={text.list.label}>
+          <p role="status" className={isRemoved ? "mb-3 text-sm leading-6 text-amber-300" : "hidden"}>
+            {isRemoved && text.list.removed}
+          </p>
           <ListInput
+            // The next user must not get the list of the "Undo" button.
+            key={visitNumber}
             text={text}
             listRef={listRef}
             value={work.text}
@@ -165,6 +193,7 @@ export function BulkTool({ text }: { text: BulkText }) {
               text={text}
               account={account}
               rows={rows}
+              noRows={noRows}
               codes={codes}
               canCreate={!logoFile.isPreparing}
               onCreate={() => void createEditable()}
@@ -217,7 +246,7 @@ export function BulkTool({ text }: { text: BulkText }) {
             problem={{
               all:
                 rows.length === 0
-                  ? text.files.empty
+                  ? noRows
                   : entries.length === 0
                     ? text.editable.filesNeedCodes
                     : undefined,

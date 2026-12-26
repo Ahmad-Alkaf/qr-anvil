@@ -1,8 +1,8 @@
 import type { ColorProblem } from "@/lib/ar/colors";
 import type { LogoProblem } from "@/lib/logo-image";
-import type { ListHeadings } from "./code-files";
+import type { FileStop, ListHeadings } from "./code-files";
 import type { StopCause } from "./editable-codes";
-import type { RowProblem } from "./list";
+import type { ContentCount, RowProblem } from "./list";
 import type { ListFileProblem } from "./list-file";
 import type { NumberedList } from "./numbered-list";
 import type { Sheet } from "./sheet";
@@ -27,6 +27,8 @@ export interface BulkText {
     clear: string;
     undo: string;
     replaced: string;
+    /** The user signed out, and the list left the page. */
+    removed: string;
     fileOpened: (name: string) => string;
     fileGuess: string;
     fileProblem: Record<ListFileProblem, string>;
@@ -48,14 +50,26 @@ export interface BulkText {
     defaults: Pick<NumberedList, "from" | "to">;
   };
 
+  /** The question when the list has more than one meaning. */
+  question: {
+    link: string;
+    text: string;
+    example: (rows: number[]) => string;
+    name: string;
+    help: string;
+  };
+
   report: {
-    codes: (count: number) => string;
+    codes: (count: ContentCount) => string;
     wrongRows: (count: number) => string;
     wrongRowsHelp: string;
     row: (number: number) => string;
     goToRow: (number: number) => string;
     problem: Record<Exclude<RowProblem, "repeated">, string>;
     repeated: (firstRow: number) => string;
+    acceptTexts: (count: number) => string;
+    acceptHelp: string;
+    joinedRows: (lines: number) => string;
     more: (count: number) => string;
     tooManyRows: (total: number, max: number) => string;
     sameName: string;
@@ -79,6 +93,7 @@ export interface BulkText {
     waiting: string;
     refused: string;
     normal: string;
+    text: string;
   };
 
   mode: {
@@ -158,10 +173,16 @@ export interface BulkText {
     format: string;
     formats: Record<"png" | "svg", string>;
     working: (done: number, total: number) => string;
+    checking: string;
+    cancel: string;
     empty: string;
+    needAnswer: string;
+    noCodes: string;
     sheetDone: string;
     zipDone: string;
-    failed: string;
+    stopped: Record<Exclude<FileStop["cause"], "lost">, string>;
+    lostRows: string;
+    lostHelp: string;
     tooManyLabels: (max: number) => string;
     sheetName: string;
     zipName: string;

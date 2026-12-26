@@ -1,36 +1,9 @@
-import { crc32 } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { getFileNames, toFileName } from "@/lib/bulk/file-names";
 import { createZip, getCrc32 } from "@/lib/bulk/zip";
+import { readZip } from "./helpers/zip";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-
-/** Reads the directory at the end, and then each file, as a ZIP program does. */
-function readZip(file: Buffer) {
-  const end = file.length - 22;
-  expect(file.readUInt32LE(end)).toBe(0x06054b50);
-  const count = file.readUInt16LE(end + 10);
-  let position = file.readUInt32LE(end + 16);
-  expect(position + file.readUInt32LE(end + 12)).toBe(end);
-  return Array.from({ length: count }, () => {
-    expect(file.readUInt32LE(position)).toBe(0x02014b50);
-    const flags = file.readUInt16LE(position + 8);
-    const time = file.readUInt16LE(position + 12);
-    const day = file.readUInt16LE(position + 14);
-    const crc = file.readUInt32LE(position + 16);
-    const size = file.readUInt32LE(position + 24);
-    const nameLength = file.readUInt16LE(position + 28);
-    const local = file.readUInt32LE(position + 42);
-    const name = file.toString("utf8", position + 46, position + 46 + nameLength);
-    position += 46 + nameLength;
-    expect(file.readUInt32LE(local)).toBe(0x04034b50);
-    expect(file.toString("utf8", local + 30, local + 30 + nameLength)).toBe(name);
-    const start = local + 30 + nameLength;
-    const data = file.subarray(start, start + size);
-    expect(crc32(data)).toBe(crc);
-    return { name, data: data.toString("utf8"), flags, time, day };
-  });
-}
 
 describe("createZip", () => {
   it("writes files that a ZIP program reads, with UTF-8 names", () => {
@@ -39,10 +12,11 @@ describe("createZip", () => {
       { name: "طاولة ١.png", data: encode("") },
       { name: "list.csv", data: encode("\ufeffa,b\r\n") },
     ];
-    const zip = Buffer.concat(createZip(files, new Date(2026, 11, 26, 13, 45, 31)));
-    const read = readZip(zip);
+    const zip = createZip(new Date(2026, 11, 26, 13, 45, 31));
+    for (const { name, data } of files) zip.add(name, data);
+    const read = readZip(Buffer.concat(zip.finish()));
     expect(read.map(({ name }) => name)).toEqual(files.map(({ name }) => name));
-    expect(read.map(({ data }) => data)).toEqual(["one", "", "\ufeffa,b\r\n"]);
+    expect(read.map(({ data }) => data.toString("utf8"))).toEqual(["one", "", "\ufeffa,b\r\n"]);
     for (const { flags, time, day } of read) {
       expect(flags & 0x0800).toBe(0x0800);
       expect([time >> 11, (time >> 5) & 63, (time & 31) * 2]).toEqual([13, 45, 30]);
@@ -51,7 +25,7 @@ describe("createZip", () => {
   });
 
   it("writes an empty ZIP file", () => {
-    expect(readZip(Buffer.concat(createZip([], new Date())))).toEqual([]);
+    expect(readZip(Buffer.concat(createZip(new Date()).finish()))).toEqual([]);
   });
 
   it("calculates the checksum of the format", () => {
@@ -92,6 +66,12 @@ describe("file names", () => {
     const names = getFileNames([row(1, "Table"), row(2, "table"), row(3, "Table (2)"), row(4, "Table")]);
     expect(names).toEqual(["Table", "table (2)", "Table (2) (2)", "Table (3)"]);
     expect(new Set(names.map((name) => name.toLowerCase())).size).toBe(4);
+  });
+
+  it("gives two writings of the same letters different names", () => {
+    // On a Mac, the second file would go over the first one.
+    const names = getFileNames([row(1, "Caf\u00e9"), row(2, "Cafe\u0301")]);
+    expect(names).toEqual(["Caf\u00e9", "Caf\u00e9 (2)"]);
   });
 
   it("names a row without a name by its number and content", () => {

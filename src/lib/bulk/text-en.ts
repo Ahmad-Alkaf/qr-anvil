@@ -4,6 +4,8 @@ import type { BulkText } from "./text";
 
 const format = new Intl.NumberFormat("en");
 
+const listFormat = new Intl.ListFormat("en");
+
 /** "1 code", "25 codes". */
 function count(value: number, one: string, more = `${one}s`): string {
   return `${format.format(value)} ${value === 1 ? one : more}`;
@@ -19,7 +21,7 @@ export const EN_TEXT: BulkText = {
     label: "Your list",
     help: "One row for each code: the name, then the link or the text. You can copy the cells from Excel or Google Sheets.",
     placeholder:
-      "Table 1, https://example.com/menu?table=1\nTable 2, https://example.com/menu?table=2\nPrinter, SN-00123",
+      "Table 1, https://example.com/menu?table=1\nTable 2, https://example.com/menu?table=2\nTable 3, https://example.com/menu?table=3",
     openFile: "Open a CSV file",
     dropHere: "Drop the file here",
     numbered: "Make a numbered list",
@@ -31,6 +33,7 @@ export const EN_TEXT: BulkText = {
     clear: "Clear",
     undo: "Undo",
     replaced: "Your list was replaced.",
+    removed: "You signed out or changed the account, so the list was removed from this page.",
     fileOpened: (name) => `${name} is open.`,
     fileGuess:
       "This file does not say which letters it uses. Check the names below. If a letter is wrong, save the file as “CSV UTF-8” and open it again.",
@@ -58,8 +61,24 @@ export const EN_TEXT: BulkText = {
     defaults: { from: 1, to: 25 },
   },
 
+  question: {
+    link: "Which address must the code open?",
+    text: "Which text must the code have?",
+    example: (rows) =>
+      `Your list can have more than one meaning. For example, ${listFormat.format(rows.map((row) => `row ${row}`))}:`,
+    name: "Name:",
+    help: "Your answer is for all rows.",
+  },
+
   report: {
-    codes: (value) => (value === 1 ? "1 code is ready" : `${format.format(value)} codes are ready`),
+    codes: ({ links, texts, others }) => {
+      const parts = [
+        ...(links > 0 ? [count(links, "link")] : []),
+        ...(texts > 0 ? [count(texts, "text")] : []),
+        ...(others > 0 ? [count(others, links + texts > 0 ? "other code" : "code")] : []),
+      ];
+      return `${listFormat.format(parts)} ${links + texts + others === 1 ? "is" : "are"} ready`;
+    },
     wrongRows: (value) =>
       value === 1 ? "1 row has no code" : `${format.format(value)} rows have no code`,
     wrongRowsHelp: "Correct these rows in the list, or leave them out. The other rows work.",
@@ -70,9 +89,21 @@ export const EN_TEXT: BulkText = {
       "not-a-link": "This is not a complete link.",
       "space-in-link": "The link has a space in it.",
       "too-long": "This is too long for one QR code.",
+      "other-column":
+        "The link is not in the column of the links. If the name has a comma, put the name in quotes: \"Table 9, garden\".",
+      "more-cells":
+        "This row has more columns than the others. If the text has a comma, put the text in quotes.",
+      text: "This is a text, not a link.",
+      "link-error": "This link has a typing error. The code would only show it as a text.",
+      "link-in-text": "This text has a link in it. The code would not open the link.",
     },
     repeated: (firstRow) =>
       `The same as row ${firstRow}. For more labels of one code, use “Copies of each label”.`,
+    acceptTexts: (value) =>
+      value === 1 ? "Use this row as a text" : `Use these ${format.format(value)} rows as texts`,
+    acceptHelp: "The code then shows the text, and it opens no page.",
+    joinedRows: (lines) =>
+      `A quote (") joins ${format.format(lines)} lines of your list to one row. If they are different rows, delete the quote.`,
     more: (value) => `And ${count(value, "more row")}.`,
     tooManyRows: (total, max) =>
       `The list has ${format.format(total)} rows. One list can have ${max}, so only the first ${max} rows are used.`,
@@ -106,6 +137,7 @@ export const EN_TEXT: BulkText = {
     waiting: "Not yet",
     refused: "Not accepted",
     normal: "Direct",
+    text: "Text",
   },
 
   mode: {
@@ -191,12 +223,12 @@ export const EN_TEXT: BulkText = {
     layout: "Labels on a page",
     plainGroup: "Normal paper, with lines to cut",
     stickerGroup: "Sticker sheets",
-    layoutOption: ({ width, height, paper, stickers }, value) => {
+    layoutOption: ({ width, height, paper, isSticker }, value) => {
       const size =
         paper === "letter"
           ? `${toInches(width)} × ${toInches(height)} in`
-          : `${toMillimeters(width)} × ${toMillimeters(height)} mm`;
-      return `${count(value, "label")}, ${size}${stickers ? ` (same size as ${stickers})` : ""}`;
+          : `${toMillimeters(width, isSticker)} × ${toMillimeters(height, isSticker)} mm`;
+      return `${count(value, "label")}, ${size}`;
     },
     copies: "Copies of each label",
     names: "Show the name on the label",
@@ -208,7 +240,7 @@ export const EN_TEXT: BulkText = {
     tooSmall:
       "Some codes are very small on this label, and a phone can miss them. Choose larger labels, or Tracked codes: their links are short.",
     stickerHelp:
-      "Print one page on normal paper first, and hold it against your sticker sheet to check the position.",
+      "Compare the size and the number of labels with your sticker sheet. Its edges can be a little different, so print one page on normal paper first, and hold it against the sticker sheet.",
   },
 
   files: {
@@ -220,11 +252,23 @@ export const EN_TEXT: BulkText = {
     format: "Pictures as",
     formats: { png: "PNG", svg: "SVG" },
     working: (done, total) => `Code ${done} of ${total}`,
+    checking: "Checking your codes…",
+    cancel: "Stop",
     empty: "Add your list first.",
+    needAnswer: "Answer the question about your list first.",
+    noCodes: "No row has a code yet. Check the rows of your list.",
     sheetDone:
       "The download started. Print at “Actual size” or 100 %, and scan one code before you print all pages.",
     zipDone: "The download started. Scan one code before you print all of them.",
-    failed: "The file was not made. Try again. On a phone, fewer rows or a smaller logo can help.",
+    stopped: {
+      failed: "The file was not made. Try again. On a phone, fewer rows or a smaller logo can help.",
+      canceled: "Stopped. No file was made.",
+      changed: "You changed the list or a setting, so the file was stopped. Download it again.",
+      "not-checked":
+        "We cannot check your Tracked codes now, so no file was made. Check your connection, and try again in one minute.",
+    },
+    lostRows: "No file was made. The Tracked codes of these rows were deleted or changed:",
+    lostHelp: "Make them again in step 2, or download the files without them.",
     tooManyLabels: (max) =>
       `One file can have ${format.format(max)} labels. Use fewer copies, or print the file again.`,
     sheetName: "qr-code-labels",
@@ -233,8 +277,9 @@ export const EN_TEXT: BulkText = {
   },
 };
 
-function toMillimeters(value: number): string {
-  return format.format(Math.round(value));
+/** The exact size only for a sticker, because the user compares it. */
+function toMillimeters(value: number, isExact: boolean): string {
+  return new Intl.NumberFormat("en", { maximumFractionDigits: isExact ? 1 : 0 }).format(value);
 }
 
 /** Label sizes have parts such as 2 5/8 inches. */

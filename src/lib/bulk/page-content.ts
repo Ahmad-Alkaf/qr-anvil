@@ -44,7 +44,7 @@ export const EN_BULK_CONTENT: BulkPageContent = {
     },
     {
       q: "Can I print the codes on sticker sheets?",
-      a: "Yes. The label sheet has layouts for usual A4 and Letter sticker sheets, and layouts with cut lines for normal paper. Print at “Actual size” or 100 %, and test one page on normal paper first.",
+      a: "Yes, when your sheet has one of the label sizes in “Labels on a page”, for example 21 labels of 63.5 × 38.1 mm on A4. The edges of a sheet can be a little different, so print one page on normal paper at “Actual size” or 100 % first, and hold it against your sticker sheet. For normal paper there are layouts with lines to cut.",
     },
     {
       q: "Can I change a link after I print the labels?",
@@ -91,7 +91,7 @@ export const AR_BULK_CONTENT: BulkPageContent = {
     },
     {
       q: "هل أطبع الباركودات على ورق ملصقات جاهز؟",
-      a: "نعم. اختر المقاس الموافق لورق الملصقات عندك، أو اختر ورقًا عاديًا مع خطوط للقص. اطبع بالمقاس الفعلي (100%)، وجرّب صفحة واحدة على ورق عادي أولًا.",
+      a: "نعم، إن كان مقاس ملصقاتك من المقاسات الموجودة في «عدد الملصقات في الصفحة»، مثل 21 ملصقًا بمقاس 63.5 × 38.1 مم على ورق A4. وقد تختلف حواف الورق قليلًا، لذلك اطبع صفحة واحدة على ورق عادي بالمقاس الفعلي (100%) أولًا وضعها على ورق الملصقات. وللورق العادي مقاسات مع خطوط للقص.",
     },
     {
       q: "هل أغيّر الرابط بعد طباعة الملصقات؟",

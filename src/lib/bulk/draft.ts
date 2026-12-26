@@ -4,13 +4,24 @@ import { parseHexColor } from "@/lib/ar/colors";
 import type { getSessionStorage } from "@/lib/generator-draft";
 import { qrGenerateSchema } from "@/lib/qr";
 import { getSheet } from "./sheet";
+import { SEPARATORS } from "./table";
+
+const separatorSchema = z.enum(SEPARATORS);
 
 const choicesSchema = z.object({
-  separator: z.enum(["tab", "semicolon", "comma", "arabic-comma", "none"]).optional(),
+  separator: separatorSchema.optional(),
   nameColumn: z.number().int().optional(),
   contentColumn: z.number().int().optional(),
   hasHeading: z.boolean().optional(),
   addHttps: z.boolean().optional(),
+  answer: z
+    .object({
+      separator: separatorSchema,
+      contentColumn: z.number().int(),
+      cellsAfter: z.union([z.number().int(), z.literal("all")]),
+    })
+    .optional(),
+  texts: z.array(z.string()).optional(),
 });
 
 /** More labels in one PDF file need too much memory on a phone. */
@@ -94,6 +105,25 @@ export function clearBulkDraft(storage: DraftStorage) {
   } catch {
     // The browser blocks the storage, so it has no draft.
   }
+}
+
+/** What the page knows when it goes away. */
+interface LastWork {
+  work: BulkWork;
+  userId: UserId;
+  isSigningOut: boolean;
+  /** The draft of a user waits for that user. */
+  isDraftWaiting: boolean;
+}
+
+/** Saves the work when the page goes away. */
+export function leaveBulkWork(
+  storage: DraftStorage,
+  { work, userId, isSigningOut, isDraftWaiting }: LastWork,
+) {
+  if (isSigningOut) clearBulkDraft(storage);
+  // The empty page must not replace the list that waits for its user.
+  else if (!isDraftWaiting || work !== EMPTY_WORK) saveBulkDraft(storage, work, userId);
 }
 
 /**

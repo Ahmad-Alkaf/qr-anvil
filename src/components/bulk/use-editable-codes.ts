@@ -7,14 +7,13 @@ import {
   createRowCode,
   getEditableState,
   loadAccountCodes,
+  runAlone,
   type AccountCodes,
   type StopCause,
 } from "@/lib/bulk/editable-codes";
 import type { ListRow } from "@/lib/bulk/list";
 
 const REFRESH_MS = 60_000;
-/** Two tabs with the same list must not make the same codes. */
-const LOCK_NAME = "qr-anvil:bulk-codes";
 
 const NO_CODES: AccountCodes = { remaining: 0, shortLinks: new Map() };
 
@@ -38,11 +37,6 @@ const getNewState = (userId: string): UserState => ({
   stop: null,
   refused: new Set(),
 });
-
-async function runAlone(work: () => Promise<void>) {
-  // Only a secure page has locks, and an old browser has none.
-  await (navigator.locks ? navigator.locks.request(LOCK_NAME, work) : work());
-}
 
 /** The editable codes of the list: what the account has, and the work that
  * makes the others. `isActive` is false while the user wants normal codes. */
@@ -73,14 +67,17 @@ export function useEditableCodes(
     });
   }, []);
 
-  const load = useCallback(async () => {
-    if (!userId) return;
+  /** Gets the codes of the account, or null when the server does not answer. */
+  const load = useCallback(async (): Promise<AccountCodes | null> => {
+    if (!userId) return null;
     try {
       const codes = await loadAccountCodes();
       change(userId, () => ({ codes, isFailed: false }));
+      return codes;
     } catch {
-      // The codes that are known stay: they work also without the server.
+      // The codes that are known stay on the page until the next answer.
       change(userId, () => ({ isFailed: true }));
+      return null;
     }
   }, [change, userId]);
 

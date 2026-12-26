@@ -178,7 +178,7 @@ function drawCutLines(context: CanvasRenderingContext2D, sheet: Sheet) {
     context.lineTo(x2 * PIXELS_PER_MM, y2 * PIXELS_PER_MM);
   }
   context.stroke();
-  if (!sheet.stickers) return;
+  if (!sheet.isSticker) return;
   // The paper of the stickers has these edges. The PDF file does not have them.
   context.strokeStyle = "#dcdcdc";
   for (let index = 0; index < sheet.columns * sheet.rows; index++) {

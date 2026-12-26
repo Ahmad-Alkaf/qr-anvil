@@ -1,5 +1,6 @@
 import { FileSpreadsheet, ListOrdered, Sparkles, Trash2 } from "lucide-react";
 import { useRef, useState, type DragEvent, type RefObject } from "react";
+import { isNewList } from "@/lib/bulk/list-change";
 import { ListFileError, readListFile, type ListFileProblem } from "@/lib/bulk/list-file";
 import { isNumberRange, makeNumberedList } from "@/lib/bulk/numbered-list";
 import type { Separator } from "@/lib/bulk/table";
@@ -13,15 +14,18 @@ interface ListInputProps {
   value: string;
   /** The separator that the page uses for the list now. */
   separator: Separator;
-  /** `isNewList` is true when the text is another list, so the choices for the
+  /** `isNew` is true when the text is another list, so the choices for the
    * columns of the earlier list have no meaning. */
-  onChange: (value: string, isNewList: boolean) => void;
+  onChange: (value: string, isNew: boolean) => void;
 }
 
 /** The files that a user can choose. A spreadsheet file gives a message that
  * tells how to go on. In a list without it, the user sees only a gray file. */
 const FILE_TYPES =
   ".csv,.tsv,.tab,.txt,.xlsx,.xls,.ods,.numbers,text/csv,text/plain,text/tab-separated-values,text/comma-separated-values,application/csv,application/vnd.ms-excel";
+
+/** A phone needs some seconds to insert so many letters as typed text. */
+const LONG_PASTE = 3000;
 
 type Notice = { kind: "file"; name: string; isGuess: boolean } | { kind: "problem"; problem: ListFileProblem };
 
@@ -33,6 +37,8 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
   const [replaced, setReplaced] = useState<string | null>(null);
   const [isNumbered, setIsNumbered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  /** The user pastes over the full list. */
+  const isPastingAll = useRef(false);
 
   const replace = (next: string) => {
     setReplaced(value.trim() && value !== next ? value : null);
@@ -90,10 +96,26 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
+          onPaste={(event) => {
+            const { selectionStart, selectionEnd } = event.currentTarget;
+            const rest = value.slice(0, selectionStart) + value.slice(selectionEnd);
+            isPastingAll.current = rest.trim() === "";
+            const pasted = event.clipboardData.getData("text/plain");
+            if (isPastingAll.current && pasted.length > LONG_PASTE) {
+              event.preventDefault();
+              // As the text field changes them.
+              replace(pasted.replace(/\r\n?/g, "\n"));
+            }
+            // The change comes before the timer.
+            window.setTimeout(() => {
+              isPastingAll.current = false;
+            });
+          }}
           onChange={(event) => {
+            const next = event.target.value;
             setReplaced(null);
             setNotice(null);
-            onChange(event.target.value, false);
+            onChange(next, isPastingAll.current || isNewList(value, next));
           }}
           className={cn(
             inputClass,

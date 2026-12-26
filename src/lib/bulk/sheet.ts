@@ -20,8 +20,8 @@ export interface Sheet {
   top: number;
   /** The space between two columns. There is no space between two rows. */
   gap: number;
-  /** The usual product number of a sticker sheet, or null for normal paper. */
-  stickers: string | null;
+  /** False for normal paper, which the user cuts. */
+  isSticker: boolean;
 }
 
 /** Printers do not print on the edge of the paper. */
@@ -39,14 +39,14 @@ function plainSheet(paper: Paper, columns: number, rows: number): Sheet {
     left: PAPER_MARGIN,
     top: PAPER_MARGIN,
     gap: 0,
-    stickers: null,
+    isSticker: false,
   };
 }
 
-/** The labels are in the center of the paper. */
+/** The labels are in the center of the paper. The edges of a real sticker sheet
+ * can be a little different, so the page tells the user to print a test. */
 function stickerSheet(
   paper: Paper,
-  stickers: string,
   [columns, rows]: [number, number],
   [width, height]: [number, number],
   gap: number,
@@ -62,7 +62,7 @@ function stickerSheet(
     left: (page.width - columns * width - (columns - 1) * gap) / 2,
     top: (page.height - rows * height) / 2,
     gap,
-    stickers,
+    isSticker: true,
   };
 }
 
@@ -79,12 +79,12 @@ const PLAIN_GRIDS = [
 
 export const SHEETS: readonly Sheet[] = [
   ...PLAIN_GRIDS.map(([columns, rows]) => plainSheet("a4", columns, rows)),
-  stickerSheet("a4", "Avery L7163", [2, 7], [99.1, 38.1], 2.5),
-  stickerSheet("a4", "Avery L7160", [3, 7], [63.5, 38.1], 2.5),
-  stickerSheet("a4", "Avery L7651", [5, 13], [38.1, 21.2], 2.5),
+  stickerSheet("a4", [2, 7], [99.1, 38.1], 2.5),
+  stickerSheet("a4", [3, 7], [63.5, 38.1], 2.5),
+  stickerSheet("a4", [5, 13], [38.1, 21.2], 2.5),
   ...PLAIN_GRIDS.map(([columns, rows]) => plainSheet("letter", columns, rows)),
-  stickerSheet("letter", "Avery 5163", [2, 5], [4 * INCH, 2 * INCH], 0.1875 * INCH),
-  stickerSheet("letter", "Avery 5160", [3, 10], [2.625 * INCH, INCH], 0.125 * INCH),
+  stickerSheet("letter", [2, 5], [4 * INCH, 2 * INCH], 0.1875 * INCH),
+  stickerSheet("letter", [3, 10], [2.625 * INCH, INCH], 0.125 * INCH),
 ];
 
 export const DEFAULT_SHEET_ID = "a4-12";
@@ -98,9 +98,8 @@ export function getSheetForPaper(sheet: Sheet, paper: Paper): Sheet {
   if (sheet.paper === paper) return sheet;
   const count = sheet.columns * sheet.rows;
   const difference = (other: Sheet) => Math.abs(other.columns * other.rows - count);
-  const isSticker = sheet.stickers !== null;
   return SHEETS.filter(
-    (other) => other.paper === paper && (other.stickers !== null) === isSticker,
+    (other) => other.paper === paper && other.isSticker === sheet.isSticker,
   ).reduce((best, other) => (difference(other) < difference(best) ? other : best));
 }
 
@@ -122,7 +121,7 @@ export function getLabelPlace(sheet: Sheet, index: number, isRtl: boolean) {
 /** The lines where a person cuts normal paper: [x1, y1, x2, y2]. */
 export function getCutLines(sheet: Sheet): [number, number, number, number][] {
   const count = sheet.columns * sheet.rows;
-  if (sheet.stickers || count === 1) return [];
+  if (sheet.isSticker || count === 1) return [];
   const right = sheet.left + sheet.columns * sheet.width;
   const bottom = sheet.top + sheet.rows * sheet.height;
   const columns = Array.from({ length: sheet.columns + 1 }, (_, index) => {

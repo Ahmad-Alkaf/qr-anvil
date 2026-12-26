@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { getReadableContent, MAX_ROWS, readList, type ListChoices } from "@/lib/bulk/list";
+import { getReadableContent, MAX_NAME_LENGTH, MAX_ROWS, readList, type ListChoices } from "@/lib/bulk/list";
 import { isNumberRange, makeNumberedList } from "@/lib/bulk/numbered-list";
-import { detectSeparator, splitRows } from "@/lib/bulk/table";
+import { splitRows } from "@/lib/bulk/table";
 
 /** "name=content" of each good row. */
 function read(text: string, choices?: ListChoices) {
@@ -59,33 +59,6 @@ describe("readList", () => {
     ]);
   });
 
-  it("keeps a comma that is a part of a link", () => {
-    const map = "https://www.google.com/maps/@24.7136,46.6753,15z/data=!3m1?entry=ttu";
-    const query = "https://maps.google.com/?q=24.7136,46.6753";
-    const page = "https://example.com/a,b.html";
-    expect(read(`Riyadh,${map}\nOffice,${query}\nPage,${page}`)).toEqual([
-      `Riyadh=${map}`,
-      `Office=${query}`,
-      `Page=${page}`,
-    ]);
-    expect(read(`${query},Office\n${page},Page`)).toEqual([`Office=${query}`, `Page=${page}`]);
-  });
-
-  it("keeps a comma in a link when the other rows show the number of cells", () => {
-    const text =
-      "Red,https://example.com/red\nBoth,https://example.com/red,blue\nBlue,https://example.com/blue";
-    expect(read(text)[1]).toBe("Both=https://example.com/red,blue");
-    const linkFirst =
-      "https://example.com/red,Red\nhttps://example.com/red,blue,Both\nhttps://example.com/blue,Blue";
-    expect(read(linkFirst)[1]).toBe("Both=https://example.com/red,blue");
-    // A note of the user is not a part of the link.
-    const note = "A,https://example.com/1\nB,https://example.com/2, near the door\nC,https://example.com/3";
-    expect(read(note)[1]).toBe("B=https://example.com/2");
-    expect(read("A,https://example.com/1\nB,https://example.com/2,\nC,https://example.com/3")[1]).toBe(
-      "B=https://example.com/2",
-    );
-  });
-
   it("goes over empty rows, and keeps the row numbers of the spreadsheet", () => {
     const { rows, wrongRows } = readList("\ufeffA,https://example.com/1\n\n,,\nB,\nC,https://x y");
     expect(rows.map(({ number }) => number)).toEqual([1]);
@@ -107,8 +80,9 @@ describe("readList", () => {
     expect(read(text)).toHaveLength(2);
     expect(readList("الاسم\tالرابط\nطاولة 1\thttps://example.com/1").hasHeading).toBe(true);
     expect(readList("Table no.,Page\n1,https://example.com/1\n2,https://example.com/2").hasHeading).toBe(true);
-    expect(readList(text, { hasHeading: false }).wrongRows).toHaveLength(0);
-    expect(readList(text, { hasHeading: false }).rows[0].content).toBe("URL");
+    expect(readList(text, { hasHeading: false }).wrongRows).toMatchObject([
+      { number: 1, problem: "text", acceptable: "URL" },
+    ]);
   });
 
   it("does not take a wrong first row for a heading", () => {
@@ -118,6 +92,9 @@ describe("readList", () => {
     expect(readList("Room 1,Ahmad\nRoom 2,Sara").hasHeading).toBe(false);
     // A row with a text above rows with links.
     expect(readList("Printer,SN-1\nTable 1,https://example.com/1").rows).toHaveLength(2);
+    // The page shows the choice when the first row has only titles.
+    expect(readList("Device,Tag\nPrinter,A-1\nScanner,A-2").mayHaveHeading).toBe(true);
+    expect(readList("Cup,Red\nBox,Blue\nPen,Green").mayHaveHeading).toBe(false);
   });
 
   it("finds the columns, and takes the ones that the user chooses", () => {
@@ -201,6 +178,12 @@ describe("readList", () => {
     expect(totalCount).toBe(MAX_ROWS + 20);
   });
 
+  it("makes a long name as short as the account can save, without a half letter", () => {
+    const getName = (name: string) => readList(`${name}\thttps://example.com`).rows[0].name;
+    expect(getName("م".repeat(300))).toBe("م".repeat(MAX_NAME_LENGTH));
+    expect(getName(`${"x".repeat(MAX_NAME_LENGTH - 1)}👍`)).toBe("x".repeat(MAX_NAME_LENGTH - 1));
+  });
+
   it("reads an empty text", () => {
     expect(readList("")).toMatchObject({ rows: [], wrongRows: [], totalCount: 0 });
     expect(readList(" \n\t\n")).toMatchObject({ rows: [], wrongRows: [], totalCount: 0 });
@@ -214,21 +197,63 @@ describe("readList", () => {
   });
 });
 
-describe("detectSeparator", () => {
-  it("takes the separator that gives links with a name", () => {
-    expect(detectSeparator("A, B;https://example.com/1\nC, D;https://example.com/2")).toBe("semicolon");
-    expect(detectSeparator("https://example.com/1,Table\nhttps://example.com/2,Bar")).toBe("comma");
-    // One link with a comma, and no names.
-    const links = "https://example.com/a,b\nhttps://example.com/c\nhttps://example.com/d";
-    expect(detectSeparator(links)).toBe("none");
-    expect(detectSeparator("one text")).toBe("none");
+describe("texts in a list of links", () => {
+  const text = "A,https://example.com/1\nB,https://example.com/2\nC,SN-1\nD,htps://example.com/4";
+
+  it("have no code before the user accepts them", () => {
+    const { rows, wrongRows } = readList(text);
+    expect(rows.map(({ name }) => name)).toEqual(["A", "B"]);
+    expect(wrongRows).toMatchObject([
+      { number: 3, problem: "text", acceptable: "SN-1" },
+      { number: 4, problem: "link-error", acceptable: "htps://example.com/4" },
+    ]);
+    const texts = wrongRows.map(({ acceptable }) => acceptable!);
+    expect(read(text, { texts })).toEqual([
+      "A=https://example.com/1",
+      "B=https://example.com/2",
+      "C=SN-1",
+      "D=htps://example.com/4",
+    ]);
+    // A later row needs its own answer.
+    expect(getProblems(`${text}\nE,htps://example.com/5`, { texts })).toEqual(["5: link-error"]);
   });
 
+  it("need no answer when most rows are texts", () => {
+    expect(read("A,SN-1\nB,SN-2\nC,https://example.com/3")).toHaveLength(3);
+    // The user said that these are texts.
+    expect(read("A,https://example.com/1\nB,https://example.com/2\nC,example.com", { addHttps: false })).toHaveLength(3);
+  });
+});
+
+describe("quotes", () => {
+  it("tell the user about rows that one quote joins", () => {
+    const text = '"B,https://example.com/1\nC,https://example.com/2\nPipe 5",https://example.com/3';
+    const { rows, joinedRows } = readList(text);
+    expect(rows).toHaveLength(1);
+    expect(joinedRows).toEqual([{ number: 1, lineCount: 3, start: 0, end: text.length }]);
+    // More than one line in a cell is usual for a name and for a contact.
+    expect(readList('"Room 1\nGround floor",https://example.com/1').joinedRows).toEqual([]);
+    const contact = "BEGIN:VCARD\nN:Ali;Sara\nURL:https://example.com\nEND:VCARD";
+    expect(readList(`Sara;"${contact}"`).joinedRows).toEqual([]);
+  });
+});
+
+describe("splitRows", () => {
   it("splits each place of the text one time", () => {
-    const text = 'a,b\r\n\r\n"c\nd",e\rf';
-    const rows = splitRows(text, "comma");
-    expect(rows.map(({ cells }) => cells)).toEqual([["a", "b"], [""], ["c\nd", "e"], ["f"]]);
-    expect(rows.map(({ number }) => number)).toEqual([1, 2, 3, 4]);
+    const rows = splitRows('a,b\r\n\r\n"c\nd", e \rf', "comma");
+    expect(rows.map(({ cells }) => cells.map(({ value }) => value))).toEqual([
+      ["a", "b"],
+      ["c\nd", "e"],
+      ["f"],
+    ]);
+    // The empty row counts.
+    expect(rows.map(({ number }) => number)).toEqual([1, 3, 4]);
+    expect(splitRows("a\n\nb\nc", "none", 2)).toHaveLength(2);
+  });
+
+  it("removes characters that a database and a file name do not permit", () => {
+    const [{ cells }] = splitRows("a\u0000b\u0007\ud83d,\u200f\u202aطاولة\u202c", "comma");
+    expect(cells.map(({ value }) => value)).toEqual(["ab", "طاولة"]);
   });
 });
 

@@ -13,6 +13,8 @@ interface EditablePanelProps {
   text: BulkText;
   account: Account;
   rows: readonly ListRow[];
+  /** The text when the list has no codes. */
+  noRows: string;
   codes: EditableCodes;
   /** False while a logo is not ready: the codes would not have it. */
   canCreate: boolean;
@@ -29,7 +31,7 @@ export function EditablePanel(props: EditablePanelProps) {
   );
 }
 
-function PanelContent({ text, account, rows, codes, canCreate, onCreate }: EditablePanelProps) {
+function PanelContent({ text, account, rows, noRows, codes, canCreate, onCreate }: EditablePanelProps) {
   const t = text.editable;
   if (account.state === "unknown") return <Working>{t.checking}</Working>;
 
@@ -55,7 +57,7 @@ function PanelContent({ text, account, rows, codes, canCreate, onCreate }: Edita
     );
   }
 
-  if (rows.length === 0) return <p>{text.files.empty}</p>;
+  if (rows.length === 0) return <p>{noRows}</p>;
 
   const { ready, open, refused, normal, possible, run, stop } = codes;
   if (ready.length + open.length + refused.length === 0) return <p>{t.noLinks}</p>;
@@ -158,7 +160,7 @@ function Failed({ text, onRetry }: { text: BulkText; onRetry: () => void }) {
   );
 }
 
-function Ranges({ label, ranges }: { label: string; ranges: string[] }) {
+export function Ranges({ label, ranges }: { label: string; ranges: string[] }) {
   return (
     <p>
       {label}{" "}

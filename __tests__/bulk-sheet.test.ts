@@ -59,16 +59,16 @@ describe("label sheets", () => {
   });
 
   it("knows the sizes of the sticker sheets", () => {
-    // Left and top edge, and the step to the next column: the published
-    // templates for these sheets, in mm.
-    const templates = {
+    // Left and top edge, and the step to the next column, in mm: the usual
+    // measures. A real sheet can be a little different.
+    const measures = {
       "a4-stickers-21": [7.25, 15.15, 66],
       "a4-stickers-14": [4.65, 15.15, 101.6],
       "a4-stickers-65": [4.75, 10.7, 40.6],
       "letter-stickers-30": [4.76, 12.7, 69.85],
       "letter-stickers-10": [3.97, 12.7, 106.36],
     };
-    for (const [id, [left, top, step]] of Object.entries(templates)) {
+    for (const [id, [left, top, step]] of Object.entries(measures)) {
       const sheet = getSheet(id);
       expect(sheet.id).toBe(id);
       expect(sheet.left, id).toBeCloseTo(left, 1);

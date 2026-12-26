@@ -64,7 +64,7 @@ describe("the text of the tool", () => {
       expect(example.wrongRows).toEqual([]);
       expect(example.rows.every(({ name, isLink }) => name && isLink)).toBe(true);
       const placeholder = readList(list.placeholder);
-      expect(placeholder.rows.map(({ isLink }) => isLink)).toEqual([true, true, false]);
+      expect(placeholder.rows.map(({ isLink }) => isLink)).toEqual([true, true, true]);
     }
   });
 
@@ -81,7 +81,29 @@ describe("the text of the tool", () => {
       "101 other",
       "103 few",
     ]);
-    expect(AR_TEXT.report.codes(25)).toBe("25 باركودًا جاهزة");
+  });
+
+  it("tells what the codes have in them", () => {
+    const get = ({ report }: typeof EN_TEXT, links: number, texts: number, others: number) =>
+      report.codes({ links, texts, others });
+    expect(get(EN_TEXT, 24, 0, 0)).toBe("24 links are ready");
+    expect(get(EN_TEXT, 1, 0, 0)).toBe("1 link is ready");
+    expect(get(EN_TEXT, 22, 2, 0)).toBe("22 links and 2 texts are ready");
+    expect(get(EN_TEXT, 1, 1, 1)).toBe("1 link, 1 text, and 1 other code are ready");
+    expect(get(EN_TEXT, 0, 0, 3)).toBe("3 codes are ready");
+    expect(get(AR_TEXT, 24, 0, 0)).toBe("جاهز: 24 رابطًا");
+    expect(get(AR_TEXT, 22, 2, 0)).toBe("جاهز: 22 رابطًا ونصان");
+    expect(get(AR_TEXT, 3, 1, 2)).toBe("جاهز: 3 روابط ونص واحد وباركودان آخران");
+    expect(get(AR_TEXT, 0, 0, 3)).toBe("جاهز: 3 باركودات");
+  });
+
+  it("names no brand of sticker sheets", () => {
+    const texts = [EN_BULK_CONTENT, AR_BULK_CONTENT, bulkJsonLd("en"), bulkJsonLd("ar"), EN_BULK_METADATA, AR_BULK_METADATA];
+    const names = [EN_TEXT, AR_TEXT].flatMap(({ sheet }) => [
+      sheet.stickerHelp,
+      ...SHEETS.map((option) => sheet.layoutOption(option, option.columns * option.rows)),
+    ]);
+    expect(JSON.stringify([texts, names])).not.toMatch(/avery|\bL7\d{3}\b|\b516\d\b/i);
   });
 
   it("gives each sheet its own name", () => {
@@ -93,7 +115,10 @@ describe("the text of the tool", () => {
         expect(new Set(names).size).toBe(names.length);
       }
     }
-    const [letter] = SHEETS.filter(({ id }) => id === "letter-stickers-30");
-    expect(EN_TEXT.sheet.layoutOption(letter, 30)).toBe("30 labels, 2.63 × 1 in (same size as Avery 5160)");
+    const getName = (text: typeof EN_TEXT, id: string, count: number) =>
+      text.sheet.layoutOption(SHEETS.find((option) => option.id === id)!, count);
+    expect(getName(EN_TEXT, "letter-stickers-30", 30)).toBe("30 labels, 2.63 × 1 in");
+    expect(getName(EN_TEXT, "a4-stickers-21", 21)).toBe("21 labels, 63.5 × 38.1 mm");
+    expect(getName(AR_TEXT, "a4-stickers-21", 21)).toBe("21 ملصقًا، 63.5 × 38.1 مم");
   });
 });

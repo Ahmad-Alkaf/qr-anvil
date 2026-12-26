@@ -31,14 +31,19 @@ export function useListLogo(onChange: (logo: Logo) => void) {
     setIsPreparing(false);
   };
 
-  const remove = () => {
+  /** A logo that is not ready does not come any more. */
+  const stop = () => {
     lastChoice.current++;
     setIsPreparing(false);
     setProblem(null);
+  };
+
+  const remove = () => {
+    stop();
     onChange(null);
   };
 
-  return { isPreparing, problem, choose, remove };
+  return { isPreparing, problem, choose, remove, stop };
 }
 
 interface DesignFieldsProps {
@@ -53,24 +58,27 @@ export function DesignFields({ text, color, logo, logoFile, onColorChange }: Des
   const t = text.design;
   const colorProblem = getColorProblem(color, "#ffffff");
   return (
-    <details className="group rounded-xl border border-gray-800">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm font-medium text-gray-200 focus-visible:outline-2 focus-visible:outline-primary-light [&::-webkit-details-marker]:hidden">
-        {t.title}
-        <span
-          aria-hidden="true"
-          className="text-xl leading-none text-primary transition-transform group-open:rotate-45"
-        >
-          +
-        </span>
-      </summary>
-      <div className="grid gap-5 border-t border-gray-800 p-4 sm:grid-cols-2">
-        <ColorField text={text} color={color} onChange={onColorChange} />
-        <LogoField text={text} logo={logo} file={logoFile} />
-        <p aria-live="polite" className={cn("text-sm leading-6 text-amber-300 sm:col-span-2", !colorProblem && "hidden")}>
-          {colorProblem && t.colorProblem[colorProblem]}
-        </p>
-      </div>
-    </details>
+    <>
+      <details className="group rounded-xl border border-gray-800">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm font-medium text-gray-200 focus-visible:outline-2 focus-visible:outline-primary-light [&::-webkit-details-marker]:hidden">
+          {t.title}
+          <span
+            aria-hidden="true"
+            className="text-xl leading-none text-primary transition-transform group-open:rotate-45"
+          >
+            +
+          </span>
+        </summary>
+        <div className="grid gap-5 border-t border-gray-800 p-4 sm:grid-cols-2">
+          <ColorField text={text} color={color} onChange={onColorChange} />
+          <LogoField text={text} logo={logo} file={logoFile} />
+        </div>
+      </details>
+      {/* The box can be closed, but the color stays. */}
+      <p role="status" className={colorProblem ? "mt-3 text-sm leading-6 text-amber-300" : "hidden"}>
+        {colorProblem && t.colorProblem[colorProblem]}
+      </p>
+    </>
   );
 }
 

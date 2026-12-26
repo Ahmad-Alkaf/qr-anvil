@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { getReadableContent, type ListRow } from "@/lib/bulk/list";
+import { countContents, getReadableContent, type ListRow } from "@/lib/bulk/list";
 import type { BulkText } from "@/lib/bulk/text";
 import { cn } from "@/lib/utils";
-import { textButtonClass } from "./styles";
+import { secondaryButtonClass } from "./styles";
 
 export type RowState = "ready" | "waiting" | "refused" | "normal";
 
@@ -38,11 +38,13 @@ export function CodeRows({ text, rows, getState }: CodeRowsProps) {
     }
   };
 
+  // A text next to links is not usual, so it has a label.
+  const { links } = countContents(rows);
   const shown = isOpen ? rows : rows.slice(0, FIRST_ROWS);
   return (
     <div className="mt-5">
       <h3 id="bulk-rows-title" className="text-sm font-medium text-gray-200">
-        {t.title}
+        {t.title} ({rows.length})
       </h3>
       <ol
         id="bulk-rows"
@@ -57,17 +59,27 @@ export function CodeRows({ text, rows, getState }: CodeRowsProps) {
               className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm leading-6 [contain-intrinsic-size:auto_4.25rem] [content-visibility:auto]"
             >
               <div className="min-w-0">
-                <p className="truncate font-medium text-white">
+                <p className="font-medium text-white wrap-anywhere">
                   {row.name ? (
                     <bdi>{row.name}</bdi>
                   ) : (
                     <span className="font-normal text-gray-400">{t.noName}</span>
                   )}
                 </p>
-                <p className="line-clamp-2 text-gray-400 wrap-anywhere">
+                <p className="text-gray-300 wrap-anywhere">
                   <bdi dir={row.isLink ? "ltr" : "auto"}>{getReadableContent(row)}</bdi>
                 </p>
               </div>
+              {!state && !row.isLink && links > 0 && (
+                <span
+                  className={cn(
+                    "mt-0.5 shrink-0 rounded-full px-2.5 text-xs font-medium leading-6",
+                    STATE_CLASS.normal,
+                  )}
+                >
+                  {t.text}
+                </span>
+              )}
               {state && (
                 <span
                   className={cn(
@@ -89,7 +101,7 @@ export function CodeRows({ text, rows, getState }: CodeRowsProps) {
           aria-expanded={isOpen}
           aria-controls="bulk-rows"
           onClick={toggle}
-          className={cn(textButtonClass, "text-sm")}
+          className={cn(secondaryButtonClass, "mt-2 w-full")}
         >
           {isOpen ? t.showLess : t.showAll(rows.length)}
         </button>

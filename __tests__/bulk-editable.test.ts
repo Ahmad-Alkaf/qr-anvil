@@ -4,6 +4,7 @@ import {
   BULK_DRAFT_KEY,
   BULK_DRAFT_MAX_AGE_MS,
   EMPTY_WORK,
+  leaveBulkWork,
   saveBulkDraft,
   takeBulkDraft,
   type BulkWork,
@@ -14,6 +15,7 @@ import {
   getEditableState,
   getRowRanges,
   loadAccountCodes,
+  runAlone,
 } from "@/lib/bulk/editable-codes";
 import { readList } from "@/lib/bulk/list";
 import { SITE_URL } from "@/lib/constants";
@@ -77,7 +79,9 @@ describe("loadAccountCodes", () => {
 
 describe("getEditableState", () => {
   it("keeps texts and short links of this site as normal codes", () => {
-    const { rows } = readList("A\tSN-1\nB\thttps://example.com/b\nC\thttps://example.com");
+    const { rows } = readList("A\tSN-1\nB\thttps://example.com/b\nC\thttps://example.com", {
+      texts: ["SN-1"],
+    });
     // A code that opens its own short link never ends.
     rows[1].content = `${SITE_URL}/r/abc`;
     const { normal, waiting, entries } = getEditableState(rows, new Map());
@@ -176,6 +180,16 @@ describe("createRowCode", () => {
     });
   });
 
+  it("saves the high error correction for a code with a logo", async () => {
+    fetchMock
+      .mockReturnValueOnce(answer(201, { reservationId: "res-1" }))
+      .mockReturnValueOnce(answer(201, { id: "code-1", qrData: "https://qr-anvil.com/r/abc" }));
+    const logo = { image: "data:image/png;base64,iVBORw0KGgo=", width: 1, height: 1 };
+    await createRowCode(row, { ...DESIGN, logo }, new Map());
+    const body = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(body).toMatchObject({ errorCorrection: "H", logoUrl: logo.image });
+  });
+
   it("uses the same reservation when the answer of the first try is lost", async () => {
     const reservations = new Map<string, Reservation>();
     fetchMock
@@ -190,6 +204,37 @@ describe("createRowCode", () => {
       "/api/qr/reservations/res-1/activate",
     ]);
     expect(reservations.size).toBe(0);
+  });
+});
+
+describe("runAlone", () => {
+  it("lets one tab wait for the other", async () => {
+    // The browser has one line of waiting work for each name.
+    const waiting = new Map<string, Promise<unknown>>();
+    vi.stubGlobal("navigator", {
+      locks: {
+        request(name: string, work: () => Promise<void>) {
+          const result = (waiting.get(name) ?? Promise.resolve()).then(work);
+          waiting.set(name, result);
+          return result;
+        },
+      },
+    });
+    const steps: string[] = [];
+    const getWork = (tab: string) => async () => {
+      steps.push(`${tab} starts`);
+      await new Promise((done) => setTimeout(done, 5));
+      steps.push(`${tab} ends`);
+    };
+    await Promise.all([runAlone(getWork("tab 1")), runAlone(getWork("tab 2"))]);
+    expect(steps).toEqual(["tab 1 starts", "tab 1 ends", "tab 2 starts", "tab 2 ends"]);
+  });
+
+  it("works in a browser without locks", async () => {
+    vi.stubGlobal("navigator", {});
+    const work = vi.fn(async () => {});
+    await runAlone(work);
+    expect(work).toHaveBeenCalledOnce();
   });
 });
 
@@ -212,6 +257,27 @@ describe("the list that waits for the sign-in", () => {
     saveBulkDraft(storage, work, null, now);
     expect(takeBulkDraft(storage, "user-1", now)).toEqual(work);
     expect(takeBulkDraft(storage, "user-1", now)).toBeNull();
+  });
+
+  it("keeps the answer about the columns, and the texts that the user accepted", () => {
+    const storage = memoryStorage();
+    const answer = { separator: "comma", contentColumn: 1, cellsAfter: "all" } as const;
+    const choices = { answer, texts: ["garden"], nameColumn: 0 };
+    saveBulkDraft(storage, { ...work, choices }, null, now);
+    expect(takeBulkDraft(storage, null, now)).toEqual({ ...work, choices });
+  });
+
+  it("is saved when the page goes away, and removed at a sign-out", () => {
+    const storage = memoryStorage();
+    const last = { work, userId: "user-1", isSigningOut: false, isDraftWaiting: false };
+    leaveBulkWork(storage, last);
+    expect(takeBulkDraft(storage, "user-1")).toEqual(work);
+    leaveBulkWork(storage, last);
+    // The empty page of the same user must not replace the list that waits.
+    leaveBulkWork(storage, { ...last, work: EMPTY_WORK, userId: undefined, isDraftWaiting: true });
+    expect(storage.data.size).toBe(1);
+    leaveBulkWork(storage, { ...last, userId: undefined, isSigningOut: true });
+    expect(storage.data.size).toBe(0);
   });
 
   it("comes back only for the same user", () => {

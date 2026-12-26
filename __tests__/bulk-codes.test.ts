@@ -122,7 +122,11 @@ describe("getSquareCount", () => {
 });
 
 describe("the files of a list", () => {
-  const { rows } = readList('Table 1\thttps://example.com/1\n\tSN "7", blue\nطاولة\thttps://example.com/قلم');
+  const texts = ['SN "7", blue'];
+  const { rows } = readList(
+    'Table 1\thttps://example.com/1\n\tSN "7", blue\nطاولة\thttps://example.com/قلم',
+    { texts },
+  );
   const entries: CodeEntry[] = rows.map((row) => ({ row, data: row.content, shortLink: null }));
 
   it("has a list of the files that Excel and this page can read", () => {
@@ -133,9 +137,22 @@ describe("the files of a list", () => {
         '2 SN.png,,"SN ""7"", blue"\r\n' +
         "طاولة.png,طاولة,https://example.com/%D9%82%D9%84%D9%85\r\n",
     );
-    const again = readList(csv, { nameColumn: 1, contentColumn: 2 });
+    const again = readList(csv, { nameColumn: 1, contentColumn: 2, texts });
     expect(again.hasHeading).toBe(true);
     expect(again.rows.map(({ key }) => key)).toEqual(rows.map(({ key }) => key));
+  });
+
+  it("has no cell that a spreadsheet program would calculate", () => {
+    const list = readList('=HYPERLINK("https://example.org")\thttps://example.com/1\n@sum\ttel:+966501234567');
+    const csv = makeListCsv(
+      list.rows.map((row) => ({ row, data: row.content, shortLink: null })),
+      ["=1.png", "-2.png"],
+      HEADINGS,
+    );
+    expect(csv.split("\r\n").slice(1, 3)).toEqual([
+      `'=1.png,"'=HYPERLINK(""https://example.org"")",https://example.com/1`,
+      "'-2.png,'@sum,tel:+966501234567",
+    ]);
   });
 
   it("has the short links of editable codes", () => {

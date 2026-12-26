@@ -59,15 +59,15 @@ export function SheetFields({
             className={inputClass}
           >
             <optgroup label={t.plainGroup}>
-              {sheets.filter(({ stickers }) => !stickers).map(getOption)}
+              {sheets.filter(({ isSticker }) => !isSticker).map(getOption)}
             </optgroup>
             <optgroup label={t.stickerGroup}>
-              {sheets.filter(({ stickers }) => stickers).map(getOption)}
+              {sheets.filter(({ isSticker }) => isSticker).map(getOption)}
             </optgroup>
           </select>
         </div>
       </div>
-      {sheet.stickers && <p className="text-sm leading-6 text-gray-300">{t.stickerHelp}</p>}
+      {sheet.isSticker && <p className="text-sm leading-6 text-gray-300">{t.stickerHelp}</p>}
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
         <div className="flex items-center gap-3">
           <label htmlFor="bulk-copies" className="text-sm font-medium text-gray-200">

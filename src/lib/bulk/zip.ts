@@ -5,11 +5,6 @@
  * Format: https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
  */
 
-export interface ZipEntry {
-  name: string;
-  data: Uint8Array<ArrayBuffer>;
-}
-
 const UTF8_NAMES = 0x0800;
 /** Version 1.0: the oldest one is sufficient for files without compression. */
 const VERSION = 10;
@@ -28,10 +23,9 @@ export function getCrc32(data: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/** The parts of the file, for `new Blob(parts)`. The date is the local time,
- * as other ZIP programs write it. */
-export function createZip(entries: readonly ZipEntry[], date: Date): Uint8Array<ArrayBuffer>[] {
-  if (entries.length > MAX_ENTRIES) throw new Error("Too many files for one ZIP file");
+/** Writes one file after the other, so that a long list gives no long stop at
+ * its end. The date is the local time, as other ZIP programs write it. */
+export function createZip(date: Date) {
   const time =
     (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2);
   const day =
@@ -40,7 +34,9 @@ export function createZip(entries: readonly ZipEntry[], date: Date): Uint8Array<
   const files: Uint8Array<ArrayBuffer>[] = [];
   const directory: Uint8Array<ArrayBuffer>[] = [];
   let offset = 0;
-  for (const { name, data } of entries) {
+
+  const add = (name: string, data: Uint8Array<ArrayBuffer>) => {
+    if (directory.length === MAX_ENTRIES) throw new Error("Too many files for one ZIP file");
     const nameBytes = new TextEncoder().encode(name);
     // The same fields are in front of the file and in the directory.
     const fields: [value: number, bytes: 2 | 4][] = [
@@ -72,19 +68,25 @@ export function createZip(entries: readonly ZipEntry[], date: Date): Uint8Array<
       ),
     );
     offset += 30 + nameBytes.length + data.length;
-  }
-  const directorySize = directory.reduce((sum, { length }) => sum + length, 0);
-  const end = toBytes([
-    [0x06054b50, 4],
-    [0, 2],
-    [0, 2],
-    [entries.length, 2],
-    [entries.length, 2],
-    [directorySize, 4],
-    [offset, 4],
-    [0, 2],
-  ]);
-  return [...files, ...directory, end];
+  };
+
+  /** The parts of the full file, for `new Blob(parts)`. */
+  const finish = (): Uint8Array<ArrayBuffer>[] => {
+    const directorySize = directory.reduce((sum, { length }) => sum + length, 0);
+    const end = toBytes([
+      [0x06054b50, 4],
+      [0, 2],
+      [0, 2],
+      [directory.length, 2],
+      [directory.length, 2],
+      [directorySize, 4],
+      [offset, 4],
+      [0, 2],
+    ]);
+    return [...files, ...directory, end];
+  };
+
+  return { add, finish };
 }
 
 function toBytes(

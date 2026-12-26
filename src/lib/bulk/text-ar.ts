@@ -11,9 +11,13 @@ const CODES: Forms = ["باركود واحد", "باركودان", "باركود
 const ROWS: Forms = ["صف واحد", "صفان", "صفوف", "صفًا", "صف"];
 const LABELS: Forms = ["ملصق واحد", "ملصقان", "ملصقات", "ملصقًا", "ملصق"];
 const PAGES: Forms = ["صفحة واحدة", "صفحتان", "صفحات", "صفحة", "صفحة"];
+const LINKS: Forms = ["رابط واحد", "رابطان", "روابط", "رابطًا", "رابط"];
+const TEXTS: Forms = ["نص واحد", "نصان", "نصوص", "نصًا", "نص"];
+const OTHERS: Forms = ["باركود آخر", "باركودان آخران", "باركودات أخرى", "باركودًا آخر", "باركود آخر"];
 const FILES: Forms = ["ملف واحد", "ملفان", "ملفات", "ملفًا", "ملف"];
 
 const pluralRules = new Intl.PluralRules("ar");
+const listFormat = new Intl.ListFormat("ar");
 
 export function countAr(value: number, [one, two, few, many, other]: Forms): string {
   switch (pluralRules.select(value)) {
@@ -44,7 +48,7 @@ export const AR_TEXT: BulkText = {
     label: "القائمة",
     help: "كل صف باركود: الاسم، ثم الرابط أو النص. ويمكنك نسخ الخلايا من إكسل أو جداول جوجل ولصقها هنا.",
     placeholder:
-      "طاولة 1، https://example.com/menu?table=1\nطاولة 2، https://example.com/menu?table=2\nالطابعة، SN-00123",
+      "طاولة 1، https://example.com/menu?table=1\nطاولة 2، https://example.com/menu?table=2\nطاولة 3، https://example.com/menu?table=3",
     openFile: "افتح ملف CSV",
     dropHere: "أفلت الملف هنا",
     numbered: "أنشئ قائمة مرقّمة",
@@ -56,6 +60,7 @@ export const AR_TEXT: BulkText = {
     clear: "امسح",
     undo: "تراجع",
     replaced: "استُبدلت قائمتك.",
+    removed: "سجّلت الخروج أو غيّرت الحساب، لذلك أُزيلت القائمة من هذه الصفحة.",
     fileOpened: (name) => `فُتح الملف ${auto(name)}.`,
     fileGuess:
       "لا يحدد هذا الملف ترميز حروفه. راجع الأسماء في الأسفل، وإن وجدت حرفًا خاطئًا فاحفظ الملف بصيغة «CSV UTF-8» ثم افتحه من جديد.",
@@ -83,8 +88,22 @@ export const AR_TEXT: BulkText = {
     defaults: { from: 1, to: 25 },
   },
 
+  question: {
+    link: "أي رابط يفتحه الباركود؟",
+    text: "أي نص تريده في الباركود؟",
+    example: (rows) =>
+      `يمكن قراءة قائمتك بأكثر من طريقة. مثال، ${listFormat.format(rows.map((row) => `الصف ${row}`))}:`,
+    name: "الاسم:",
+    help: "إجابتك تسري على كل الصفوف.",
+  },
+
   report: {
-    codes: (value) => `${countAr(value, CODES)} ${value === 1 ? "جاهز" : value === 2 ? "جاهزان" : "جاهزة"}`,
+    codes: ({ links, texts, others }) =>
+      `جاهز: ${listFormat.format([
+        ...(links > 0 ? [countAr(links, LINKS)] : []),
+        ...(texts > 0 ? [countAr(texts, TEXTS)] : []),
+        ...(others > 0 ? [countAr(others, links + texts > 0 ? OTHERS : CODES)] : []),
+      ])}`,
     wrongRows: (value) => `${countAr(value, ROWS)} بلا باركود`,
     wrongRowsHelp: "صحّح هذه الصفوف في القائمة أو اتركها. بقية الصفوف تعمل.",
     row: (number) => `الصف ${number}`,
@@ -94,9 +113,25 @@ export const AR_TEXT: BulkText = {
       "not-a-link": "هذا ليس رابطًا كاملًا.",
       "space-in-link": "في الرابط مسافة.",
       "too-long": "هذا أطول مما يتسع له باركود واحد.",
+      "other-column":
+        "الرابط ليس في عمود الروابط. إن كانت في الاسم فاصلة فضع الاسم بين علامتي اقتباس (\").",
+      "more-cells":
+        "في هذا الصف أعمدة أكثر من غيره. إن كانت في النص فاصلة فضع النص بين علامتي اقتباس (\").",
+      text: "هذا نص وليس رابطًا.",
+      "link-error": "في هذا الرابط خطأ في الكتابة، وسيظهر في الباركود كنص فقط.",
+      "link-in-text": "في هذا النص رابط، ولن يفتحه الباركود.",
     },
     repeated: (firstRow) =>
       `مكرر، وهو نفس الصف ${firstRow}. إن أردت أكثر من ملصق للباركود نفسه فاستخدم «عدد النسخ من كل ملصق».`,
+    acceptTexts: (value) =>
+      value === 1
+        ? "استخدم هذا الصف كنص"
+        : value === 2
+          ? "استخدم هذين الصفين كنصين"
+          : `استخدم هذه الصفوف كنصوص (${formatNumber(value)})`,
+    acceptHelp: "عندها يعرض الباركود النص ولا يفتح صفحة.",
+    joinedRows: (lines) =>
+      `علامة اقتباس (") جمعت عدة أسطر من قائمتك في صف واحد (${formatNumber(lines)}). إن كانت صفوفًا مختلفة فاحذف العلامة.`,
     more: (value) => `وغيرها: ${countAr(value, ROWS)}.`,
     tooManyRows: (total, max) =>
       `عدد صفوف القائمة ${formatNumber(total)}، والحد ${max}. لذلك استخدمنا أول ${max} صف فقط.`,
@@ -128,6 +163,7 @@ export const AR_TEXT: BulkText = {
     waiting: "لم يُنشأ بعد",
     refused: "لم يُقبل",
     normal: "عادي",
+    text: "نص",
   },
 
   mode: {
@@ -206,10 +242,8 @@ export const AR_TEXT: BulkText = {
     layout: "عدد الملصقات في الصفحة",
     plainGroup: "ورق عادي، مع خطوط للقص",
     stickerGroup: "ورق ملصقات جاهز",
-    layoutOption: ({ width, height, stickers }, value) => {
-      const size = `${toMillimeters(width)} × ${toMillimeters(height)} مم`;
-      return `${countAr(value, LABELS)}، ${size}${stickers ? ` (مقاس ${ltr(stickers)})` : ""}`;
-    },
+    layoutOption: ({ width, height, isSticker }, value) =>
+      `${countAr(value, LABELS)}، ${toMillimeters(width, isSticker)} × ${toMillimeters(height, isSticker)} مم`,
     copies: "عدد النسخ من كل ملصق",
     names: "اكتب الاسم على الملصق",
     preview: "صفحة الملصقات",
@@ -219,7 +253,8 @@ export const AR_TEXT: BulkText = {
     nextPage: "الصفحة التالية",
     tooSmall:
       "بعض الباركودات صغيرة جدًا على هذا الملصق، وقد لا يقرؤها الجوال. اختر ملصقات أكبر، أو باركودات قابلة للتعديل لأن روابطها قصيرة.",
-    stickerHelp: "اطبع صفحة واحدة على ورق عادي أولًا، وضعها على ورق الملصقات لتتأكد من مكانها.",
+    stickerHelp:
+      "قارن المقاس وعدد الملصقات بورق الملصقات عندك. وقد تختلف حوافه قليلًا، لذلك اطبع صفحة واحدة على ورق عادي أولًا، وضعها على ورق الملصقات لتتأكد من مكانها.",
   },
 
   files: {
@@ -231,11 +266,23 @@ export const AR_TEXT: BulkText = {
     format: "صيغة الصور",
     formats: { png: "PNG", svg: "SVG" },
     working: (done, total) => `الباركود ${done} من ${total}`,
+    checking: "نتحقق من باركوداتك…",
+    cancel: "إيقاف",
     empty: "أضف قائمتك أولًا.",
+    needAnswer: "أجب عن السؤال عن قائمتك أولًا.",
+    noCodes: "لا يوجد باركود لأي صف حتى الآن. راجع صفوف قائمتك.",
     sheetDone:
       "بدأ التحميل. اطبع بالمقاس الفعلي (100%)، وجرّب باركودًا واحدًا بكاميرا الجوال قبل طباعة كل الصفحات.",
     zipDone: "بدأ التحميل. جرّب باركودًا واحدًا بكاميرا الجوال قبل طباعتها كلها.",
-    failed: "لم يُنشأ الملف. حاول مرة أخرى. وقد يساعدك في الجوال تقليل الصفوف أو شعار أصغر.",
+    stopped: {
+      failed: "لم يُنشأ الملف. حاول مرة أخرى. وقد يساعدك في الجوال تقليل الصفوف أو شعار أصغر.",
+      canceled: "توقف العمل، ولم يُنشأ ملف.",
+      changed: "غيّرت القائمة أو أحد الإعدادات، فتوقف إنشاء الملف. حمّله مرة أخرى.",
+      "not-checked":
+        "تعذّر التحقق من باركوداتك القابلة للتعديل الآن، ولم يُنشأ ملف. تأكد من الإنترنت، ثم حاول مرة أخرى بعد دقيقة.",
+    },
+    lostRows: "لم يُنشأ ملف. حُذفت الباركودات القابلة للتعديل لهذه الصفوف أو تغيّرت:",
+    lostHelp: "أنشئها من جديد في الخطوة 2، أو حمّل الملفات بدونها.",
     tooManyLabels: (max) =>
       `يتسع الملف الواحد إلى ${formatNumber(max)} ملصق. قلّل عدد النسخ، أو اطبع الملف أكثر من مرة.`,
     sheetName: "ملصقات-باركود",
@@ -244,6 +291,7 @@ export const AR_TEXT: BulkText = {
   },
 };
 
-function toMillimeters(value: number): string {
-  return formatNumber(Math.round(value));
+/** The exact size only for a sticker, because the user compares it. */
+function toMillimeters(value: number, isExact: boolean): string {
+  return isExact ? String(Math.round(value * 10) / 10) : formatNumber(Math.round(value));
 }

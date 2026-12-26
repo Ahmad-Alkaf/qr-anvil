@@ -1,18 +1,21 @@
-import { trimDirectionMarks } from "@/lib/ar/input";
-
 /**
  * Splits a pasted list or a CSV file into rows and cells.
  *
  * People paste cells from a spreadsheet (tabs), open a CSV file (commas or
- * semicolons, with quotes), or type a list by hand. So a wrong quote must not
- * swallow the rows after it, and a comma inside a link is not a separator.
+ * semicolons, with quotes), or type a list by hand. The rows are read by the
+ * usual rules of a table: each separator outside quotes starts a new cell, also
+ * in a link. Only a content whose own format has the separator stays complete,
+ * for example "WIFI:T:WPA;S:Guest;;". What the cells mean is the work of
+ * `reading.ts`.
  */
 
-export type Separator = "tab" | "semicolon" | "comma" | "arabic-comma" | "none";
+export const SEPARATORS = ["tab", "semicolon", "comma", "arabic-comma", "none"] as const;
+
+export type Separator = (typeof SEPARATORS)[number];
 
 /** An Arabic keyboard types "،". It is not the same separator as ",": a CSV
  * file of Excel has "،" in its texts with no quotes. */
-const SEPARATOR_MARKS: Record<Separator, string> = {
+export const SEPARATOR_MARKS: Record<Separator, string> = {
   tab: "\t",
   semicolon: ";",
   comma: ",",
@@ -20,10 +23,19 @@ const SEPARATOR_MARKS: Record<Separator, string> = {
   none: "",
 };
 
+export interface Cell {
+  /** The text without its quotes, and without spaces and hidden marks at its ends. */
+  value: string;
+  /** The text as the user wrote it. */
+  raw: string;
+  isQuoted: boolean;
+  /** The place in the text, with the quotes. */
+  start: number;
+  end: number;
+}
+
 export interface TableRow {
-  cells: string[];
-  /** The place of each cell in the text, with its quotes. */
-  places: { start: number; end: number }[];
+  cells: Cell[];
   /** The first row is 1. Empty rows count, so it is the number that a spreadsheet shows. */
   number: number;
   /** The place of the row in the text. */
@@ -31,25 +43,24 @@ export interface TableRow {
   end: number;
 }
 
-const LINE_END = /\r\n|\n|\r/g;
-
-export function splitRows(text: string, separator: Separator): TableRow[] {
+/** The rows with a text. `maxRows` stops the work for a first look. */
+export function splitRows(text: string, separator: Separator, maxRows = Infinity): TableRow[] {
   const mark = SEPARATOR_MARKS[separator];
   const rows: TableRow[] = [];
   let position = 0;
-  while (position <= text.length) {
+  let number = 0;
+  while (position <= text.length && rows.length < maxRows) {
     const start = position;
-    const cells: string[] = [];
-    const places: TableRow["places"] = [];
+    const cells: Cell[] = [];
     let isRowEnd = false;
     while (!isRowEnd) {
       const cell = readQuotedCell(text, position, mark) ?? readPlainCell(text, position, mark);
-      cells.push(cell.value);
-      places.push({ start: position, end: cell.end });
+      cells.push(cell);
       isRowEnd = !isMark(text.charAt(cell.end), mark);
       position = isRowEnd ? cell.end : cell.end + 1;
     }
-    rows.push({ cells, places, number: rows.length + 1, start, end: position });
+    number++;
+    if (cells.some(({ value }) => value)) rows.push({ cells, number, start, end: position });
     // Go over the line end. After the last row the loop ends.
     position += text.startsWith("\r\n", position) ? 2 : 1;
   }
@@ -61,17 +72,32 @@ function isMark(letter: string, mark: string): boolean {
   return letter !== "" && letter === mark;
 }
 
-interface Cell {
-  value: string;
-  /** The place of the separator or of the line end after the cell. */
-  end: number;
+/** True when the cell can end here: a separator, the end of the line, or the
+ * end of the text comes next. */
+function isCellEnd(text: string, at: number, mark: string): boolean {
+  const next = text.charAt(at);
+  return next === "" || next === "\n" || next === "\r" || isMark(next, mark);
+}
+
+/** Marks that nobody sees: for the text direction, and at the start of a file.
+ * Phones add the first ones to a copied text. */
+const HIDDEN = "\\u061c\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff";
+const SPACES = new RegExp(`[ ${HIDDEN}]*`, "y");
+const ENDS = new RegExp(`^[\\s${HIDDEN}]+|[\\s${HIDDEN}]+$`, "g");
+
+function skipSpaces(text: string, from: number): number {
+  return getMatchEnd(SPACES, text, from) ?? from;
+}
+
+function getMatchEnd(pattern: RegExp, text: string, from: number): number | null {
+  pattern.lastIndex = from;
+  return pattern.test(text) ? pattern.lastIndex : null;
 }
 
 /** A cell in quotes, or null when the quote is only a letter of the text, for
  * example in: "Big" table. A cell in quotes can have separators and line ends. */
 function readQuotedCell(text: string, from: number, mark: string): Cell | null {
-  let position = from;
-  while (text.charAt(position) === " ") position++;
+  let position = skipSpaces(text, from);
   if (text.charAt(position) !== '"') return null;
   let value = "";
   for (;;) {
@@ -84,91 +110,77 @@ function readQuotedCell(text: string, from: number, mark: string): Cell | null {
     value += '"';
     position++;
   }
-  let end = position + 1;
-  while (text.charAt(end) === " ") end++;
-  const next = text.charAt(end);
-  return next === "" || next === "\n" || next === "\r" || isMark(next, mark)
-    ? { value, end }
-    : null;
+  const end = skipSpaces(text, position + 1);
+  return isCellEnd(text, end, mark) ? getCell(text, from, end, value) : null;
 }
+
+const LINE_END = /[\r\n]/g;
 
 function readPlainCell(text: string, from: number, mark: string): Cell {
-  LINE_END.lastIndex = from;
+  const complete = getCompleteEnd(text, from, mark);
+  LINE_END.lastIndex = complete;
   const lineEnd = LINE_END.exec(text)?.index ?? text.length;
-  let end = from;
-  while (end < lineEnd) {
-    if (isMark(text.charAt(end), mark) && !isInsideLink(text.slice(from, lineEnd), end - from)) {
-      break;
-    }
-    end++;
+  const next = mark ? text.indexOf(mark, complete) : -1;
+  const end = next < 0 || next > lineEnd ? lineEnd : next;
+  return getCell(text, from, end);
+}
+
+/** `quoted` is the text in the quotes. */
+function getCell(text: string, start: number, end: number, quoted?: string): Cell {
+  const raw = text.slice(start, end);
+  return { value: cleanText(quoted ?? raw), raw, isQuoted: quoted !== undefined, start, end };
+}
+
+/** The same row with one cell in place of `count` cells and the separators
+ * between them. */
+export function mergeCells(text: string, row: TableRow, index: number, count: number): TableRow {
+  const cell = getCell(text, row.cells[index].start, row.cells[index + count - 1].end);
+  return { ...row, cells: row.cells.toSpliced(index, count, cell) };
+}
+
+/** "WIFI:T:WPA;S:Guest;P:secret;;". A field can have each mark, but a semicolon
+ * of its text has a "\" before it. */
+const FIELDS = /(?:WIFI|MECARD|MATMSG):(?:[A-Z][A-Z0-9-]*:(?:\\.|[^;\\\r\n])*;)+/iy;
+const FIELD_START = /[A-Z][A-Z0-9-]*:/iy;
+/** A contact or an event. It has more than one line. */
+const BLOCK = /BEGIN:(VCARD|VCALENDAR|VEVENT)\b(?:(?!BEGIN:\1)[^])*?END:\1/iy;
+/** A map link up to its last pair of coordinates: "@24.7136,46.6753,15z". */
+const MAP_LINK =
+  /https?:\/\/(?:[^\s/?#,;]*\b(?:maps?|waze|openstreetmap)\b[^\s/?#,;]*|[^\s/?#,;]+\/maps?\b)(?:(?:(?![,;]https?:)[^\s"])*?[@=/:]-?\d{1,3}\.\d+,-?\d{1,3}\.\d+(?:,-?\d+(?:\.\d+)?[a-z]\b)*)+/iy;
+const PLACE =
+  /geo:-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?(?:;(?:crs|u)=[\w.-]+)*(?:\?\w+=(?:-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?)?)?/iy;
+const CALL = /tel:[+\d().*#-]+(?:;(?:ext|isub|phone-context)=[\w.+-]+)+/iy;
+
+/** The place where a cell without quotes can end at the earliest: after a
+ * content whose format has commas or semicolons. */
+function getCompleteEnd(text: string, from: number, mark: string): number {
+  const start = skipSpaces(text, from);
+  // Most cells have none of these contents.
+  if (!/[wmbhgt]/i.test(text.charAt(start))) return from;
+
+  const fieldsEnd = getMatchEnd(FIELDS, text, start);
+  if (fieldsEnd !== null) {
+    // The usual end is ";;", and some programs write only one or none.
+    const isLastField = getMatchEnd(FIELD_START, text, fieldsEnd) === null;
+    const ends = [
+      ...(text.charAt(fieldsEnd) === ";" ? [fieldsEnd + 1] : []),
+      fieldsEnd,
+      ...(isLastField ? [fieldsEnd - 1] : []),
+    ];
+    return ends.find((end) => isCellEnd(text, skipSpaces(text, end), mark)) ?? fieldsEnd;
   }
-  return { value: text.slice(from, end), end };
-}
-
-/** A pair of coordinates, as in the links of maps: "@24.7136,46.6753,15z". */
-const COORDINATE_BEFORE = /-?\d{1,3}\.\d+$/;
-const COORDINATE_AFTER = /^-?\d{1,3}\.\d+/;
-const ZOOM_AFTER = /^\d+(?:\.\d+)?[a-z]/;
-/** The rest of an address, not a name: "123.html", "b/page", "x=1". */
-const ADDRESS_PART = /[/?&=%#]|\.[a-z]{2,5}$/i;
-
-/**
- * True for a comma or a semicolon that is a part of a link without quotes.
- * `line` starts with the cell, and `at` is the place of the mark in it.
- */
-function isInsideLink(line: string, at: number): boolean {
-  const before = trimDirectionMarks(line.slice(0, at)).trimStart();
-  if (line.charAt(at) === "\t" || !/^https?:\/\/\S*$/i.test(before)) return false;
-  const after = line.slice(at + 1);
-  if (COORDINATE_BEFORE.test(before)) {
-    if (COORDINATE_AFTER.test(after) || ZOOM_AFTER.test(after)) return true;
+  for (const pattern of [BLOCK, MAP_LINK, PLACE, CALL]) {
+    const end = getMatchEnd(pattern, text, start);
+    if (end !== null) return end;
   }
-  const next = after.split(/[,;،؛]/, 1)[0];
-  return !/\s/.test(next) && !/^https?:/i.test(next) && ADDRESS_PART.test(next);
+  return from;
 }
 
-const LINK = /^(?:https?:\/\/|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[:/?#]\S*)?$)/i;
+/** Control characters without the tab and the line end, and broken letters. */
+const NOT_A_LETTER = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]|\p{Cs}/gu;
 
-export function looksLikeLink(cell: string): boolean {
-  return LINK.test(trimDirectionMarks(cell).trim());
-}
-
-/**
- * The separator of the list. With links in the list, it is the one that gives
- * the most rows with a link and a second cell. Without links, a comma or a
- * semicolon counts only when each row has the same number of cells: "Room 101,
- * first floor" can also be one text, but then the user sees it and can change
- * it. A tab always comes from a spreadsheet.
- */
-export function detectSeparator(text: string): Separator {
-  const linkCount = splitRows(text, "none").filter(({ cells }) =>
-    /https?:\/\//i.test(cells[0]),
-  ).length;
-  let best: Separator = "none";
-  let bestCount = 0;
-  for (const separator of ["tab", "semicolon", "comma", "arabic-comma"] as const) {
-    const count = getTableRowCount(text, separator, linkCount);
-    if (count > bestCount) {
-      best = separator;
-      bestCount = count;
-    }
-  }
-  return best;
-}
-
-/** The rows that this separator splits in a useful way, or 0. */
-function getTableRowCount(text: string, separator: Separator, linkCount: number): number {
-  const rows = splitRows(text, separator)
-    .map(({ cells }) => cells.filter((cell) => cell.trim()))
-    .filter(({ length }) => length > 0);
-  const withMore = rows.filter(({ length }) => length > 1);
-  const nameFirst = withMore.filter((cells) => cells.slice(1).some(looksLikeLink)).length;
-  const linkFirst = withMore.filter((cells) => looksLikeLink(cells[0])).length;
-  if (nameFirst > 0) return nameFirst + linkFirst;
-  // One link with a comma in a list of links does not make a table.
-  if (linkFirst > 0 || linkCount > 0) return linkFirst * 2 > linkCount ? linkFirst : 0;
-  const isTable = separator === "tab" || rows.every(({ length }) => length === rows[0].length);
-  return isTable ? withMore.length : 0;
+function cleanText(text: string): string {
+  return text.replace(NOT_A_LETTER, "").replace(ENDS, "");
 }
 
 /** One row of text for these cells, as `splitRows` reads it again. */

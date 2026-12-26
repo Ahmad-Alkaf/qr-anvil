@@ -82,6 +82,36 @@ export function getEditableState(
   return state;
 }
 
+/**
+ * The entries with the short links that the account has now. `lost` has the
+ * rows whose code is not there any more: the user deleted it, or changed its
+ * link, on another page. Such a code opens nothing or another page, so it must
+ * not go into a file.
+ */
+export function checkEntries(
+  entries: readonly CodeEntry[],
+  shortLinks: ReadonlyMap<string, string>,
+): { entries: CodeEntry[]; lost: ListRow[] } {
+  const lost: ListRow[] = [];
+  const checked = entries.flatMap((entry) => {
+    if (!entry.shortLink) return [entry];
+    const shortLink = shortLinks.get(entry.row.key);
+    if (shortLink) return [{ ...entry, data: shortLink, shortLink }];
+    lost.push(entry.row);
+    return [];
+  });
+  return { entries: checked, lost };
+}
+
+/** Two tabs with the same list must not make the same codes. */
+const LOCK_NAME = "qr-anvil:bulk-codes";
+
+/** Waits until no other tab makes codes, and then does the work. */
+export async function runAlone(work: () => Promise<void>) {
+  // Only a secure page has locks, and an old browser has none.
+  await (navigator.locks ? navigator.locks.request(LOCK_NAME, work) : work());
+}
+
 /** Why the page stopped before the last row. */
 export type StopCause = "offline" | "signed-out" | "busy" | "server";
 

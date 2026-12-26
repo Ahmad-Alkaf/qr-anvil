@@ -1,9 +1,18 @@
 import { CheckCircle2, TriangleAlert } from "lucide-react";
 import type { RefObject } from "react";
-import { MAX_ROWS, type ListChoices, type ReadList, type WrongRow } from "@/lib/bulk/list";
+import {
+  countContents,
+  MAX_ROWS,
+  type ListChoices,
+  type ReadList,
+  type RowPlace,
+  type WrongRow,
+} from "@/lib/bulk/list";
 import type { Separator } from "@/lib/bulk/table";
 import type { BulkText } from "@/lib/bulk/text";
-import { checkboxClass, inputClass, labelClass } from "./styles";
+import { cn } from "@/lib/utils";
+import { ListQuestion } from "./list-question";
+import { checkboxClass, inputClass, labelClass, secondaryButtonClass } from "./styles";
 
 interface ListReportProps {
   text: BulkText;
@@ -19,12 +28,15 @@ const MAX_SHOWN = 20;
 /** What the page found in the list, and the choices that change it. */
 export function ListReport({ text, list, choices, onChoose, listRef }: ListReportProps) {
   const t = text.report;
-  const { rows, wrongRows, totalCount } = list;
+  const { rows, wrongRows, joinedRows, question, totalCount } = list;
   if (totalCount === 0 && !list.hasHeading) return null;
 
   const choose = (changes: ListChoices) => onChoose({ ...choices, ...changes });
   // The page left out a row, so the user must see it.
-  const isHeadingShown = list.hasHeading || choices.hasHeading !== undefined;
+  const isHeadingShown =
+    list.hasHeading || list.mayHaveHeading || choices.hasHeading !== undefined;
+  const isAsking = question !== null && question.answer < 0;
+  const texts = wrongRows.flatMap(({ acceptable }) => (acceptable === undefined ? [] : [acceptable]));
   const headingChoice = (
     <label className="flex cursor-pointer items-start gap-3 py-1 text-sm leading-6 text-gray-200">
       <input
@@ -42,14 +54,22 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
 
   return (
     <div className="mt-5 space-y-4 border-t border-gray-800 pt-5">
+      {question && (
+        <ListQuestion
+          text={text}
+          question={question}
+          onAnswer={(answer) => choose({ answer })}
+        />
+      )}
       <div aria-live="polite" className="space-y-1.5">
-        {rows.length > 0 && (
+        {isAsking && <p className="sr-only">{text.files.needAnswer}</p>}
+        {rows.length > 0 && !isAsking && (
           <p className="flex items-center gap-2 text-lg font-semibold text-white">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
-            {t.codes(rows.length)}
+            {t.codes(countContents(rows))}
           </p>
         )}
-        {wrongRows.length > 0 && (
+        {wrongRows.length > 0 && !isAsking && (
           <p className="flex items-center gap-2 font-semibold text-amber-300">
             <TriangleAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
             {t.wrongRows(wrongRows.length)}
@@ -58,32 +78,43 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
         {totalCount > MAX_ROWS && (
           <p className="text-sm leading-6 text-amber-300">{t.tooManyRows(totalCount, MAX_ROWS)}</p>
         )}
-        {list.sameNameCount > 0 && (
+        {list.sameNameCount > 0 && !isAsking && (
           <p className="text-sm leading-6 text-amber-300">{t.sameName}</p>
         )}
       </div>
 
-      {wrongRows.length > 0 && (
+      {joinedRows.slice(0, MAX_SHOWN).map((row) => (
+        <RowButton key={row.start} text={text} row={row} listRef={listRef} isAlone>
+          {t.joinedRows(row.lineCount)}
+        </RowButton>
+      ))}
+
+      {wrongRows.length > 0 && !isAsking && (
         <div>
           <p className="text-sm leading-6 text-gray-300">{t.wrongRowsHelp}</p>
           <ul className="mt-2 divide-y divide-gray-800 rounded-xl border border-gray-800">
             {wrongRows.slice(0, MAX_SHOWN).map((row) => (
               <li key={row.start}>
-                <button
-                  type="button"
-                  aria-label={`${t.row(row.number)}. ${getProblemText(text, row)} ${t.goToRow(row.number)}`}
-                  onClick={() => listRef.current && showRow(listRef.current, row)}
-                  className="block min-h-11 w-full px-4 py-2.5 text-start text-sm leading-6 hover:bg-gray-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-light"
-                >
-                  <span className="font-semibold text-white">{t.row(row.number)}</span>{" "}
-                  <span className="text-amber-300">{getProblemText(text, row)}</span>
-                  <bdi className="block truncate text-gray-400">{row.text}</bdi>
-                </button>
+                <RowButton text={text} row={row} listRef={listRef} rowText={row.text}>
+                  {getProblemText(text, row)}
+                </RowButton>
               </li>
             ))}
           </ul>
           {wrongRows.length > MAX_SHOWN && (
             <p className="mt-2 text-sm text-gray-400">{t.more(wrongRows.length - MAX_SHOWN)}</p>
+          )}
+          {texts.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button
+                type="button"
+                onClick={() => choose({ texts: [...(choices.texts ?? []), ...texts] })}
+                className={secondaryButtonClass}
+              >
+                {t.acceptTexts(texts.length)}
+              </button>
+              <p className="text-sm leading-6 text-gray-400">{t.acceptHelp}</p>
+            </div>
           )}
         </div>
       )}
@@ -174,6 +205,37 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
   );
 }
 
+interface RowButtonProps {
+  text: BulkText;
+  row: RowPlace;
+  listRef: RefObject<HTMLTextAreaElement | null>;
+  /** What the user wrote. */
+  rowText?: string;
+  /** False in a list with a border. */
+  isAlone?: boolean;
+  children: string;
+}
+
+/** A message about one row. A tap shows the row in the text field. */
+function RowButton({ text, row, listRef, rowText, isAlone, children }: RowButtonProps) {
+  const t = text.report;
+  return (
+    <button
+      type="button"
+      aria-label={`${t.row(row.number)}. ${children} ${t.goToRow(row.number)}`}
+      onClick={() => listRef.current && showRow(listRef.current, row)}
+      className={cn(
+        "block min-h-11 w-full px-4 py-2.5 text-start text-sm leading-6 hover:bg-gray-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-light",
+        isAlone && "rounded-xl border border-amber-400/60",
+      )}
+    >
+      <span className="font-semibold text-white">{t.row(row.number)}</span>{" "}
+      <span className="text-amber-300">{children}</span>
+      {rowText !== undefined && <bdi className="block truncate text-gray-400">{rowText}</bdi>}
+    </button>
+  );
+}
+
 interface ColumnSelectProps {
   id: string;
   label: string;
@@ -218,7 +280,7 @@ function getProblemText({ report }: BulkText, { problem, sameAs }: WrongRow): st
 }
 
 /** Selects the row in the text field, and scrolls to it. */
-function showRow(field: HTMLTextAreaElement, { start, end }: WrongRow) {
+function showRow(field: HTMLTextAreaElement, { start, end }: RowPlace) {
   field.focus({ preventScroll: true });
   field.setSelectionRange(start, end);
   // A text field cannot tell the place of a letter, and a long row has more
