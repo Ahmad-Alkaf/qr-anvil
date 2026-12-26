@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BulkTool } from "@/components/bulk/bulk-tool";
 import { forgetWorkEverywhere } from "@/lib/ar/sign-out-signal";
@@ -230,6 +230,29 @@ describe("a list with columns", () => {
       expect(page.all("summary", EN_TEXT.report.nameOnLabel)).toHaveLength(0);
     }
     expect(isClosed(page.byId("bulk-content-column"))).toBe(true);
+  });
+
+  it("makes no file of the earlier list when the user is faster than the page", async () => {
+    const page = await openTool();
+    await enter(page, LINKS[0]);
+    const { flushSync } = await import("react-dom");
+    const field = page.byId("bulk-list");
+    const change = field.props.onChange as (event: object) => void;
+    await act(async () => {
+      flushSync(() => change({ target: { value: LINKS[1] }, currentTarget: field }));
+      // The list has the new text, and the page still shows the earlier codes.
+      expect(getList(page)).toBe(LINKS[1]);
+      for (const label of [EN_TEXT.files.zip, EN_TEXT.files.sheet]) {
+        const { disabled, onClick } = page.find("button", label).props;
+        expect(disabled).toBe(false);
+        (onClick as () => void)();
+      }
+    });
+    await page.settle();
+    expect(mocks.makeZip).not.toHaveBeenCalled();
+    expect(mocks.makeSheetPdf).not.toHaveBeenCalled();
+    await page.fire(page.find("button", EN_TEXT.files.zip), "onClick");
+    expect(getFileCodes(mocks.makeZip)).toEqual(["Table 2: https://example.com/2"]);
   });
 
   it("reads the first row again after the user deleted the heading", async () => {
