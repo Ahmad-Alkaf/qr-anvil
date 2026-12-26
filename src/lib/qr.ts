@@ -126,6 +126,15 @@ export const qrGenerateSchema = z.object({
 
 export type QRGenerateInput = z.infer<typeof qrGenerateSchema>;
 
+const nameSchema = z.string().trim().max(255);
+
+/** A new Tracked code. A list gives each code its name in the same request. */
+export const trackedActivationSchema = qrGenerateSchema.extend({
+  name: nameSchema.optional(),
+});
+
+export type TrackedActivationInput = z.infer<typeof trackedActivationSchema>;
+
 /**
  * Partial update schema for an existing QR code.
  *
@@ -136,7 +145,7 @@ export type QRGenerateInput = z.infer<typeof qrGenerateSchema>;
  * the stored design.
  */
 export const qrPatchSchema = z.object({
-  name: z.string().trim().max(255).optional(),
+  name: nameSchema.optional(),
   // The same address check as for a new Tracked code, so each address that a
   // code can be made with can also be set later.
   destinationUrl: z

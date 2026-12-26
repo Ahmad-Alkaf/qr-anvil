@@ -3,8 +3,8 @@ import {
   getTrackableDestination,
   serializeStyle,
   TRACKABLE_TYPES,
-  type QRGenerateInput,
   type QRTypeValue,
+  type TrackedActivationInput,
 } from "@/lib/qr";
 import { generateShortCode } from "@/lib/shortcode";
 import { SITE_URL } from "@/lib/constants";
@@ -249,7 +249,7 @@ export async function renewTrackedQRCode(
 export async function activateTrackedQRCode(
   reservationId: string,
   userId: string,
-  input: QRGenerateInput,
+  input: TrackedActivationInput,
   now = new Date()
 ): Promise<{ id: string; shortUrl: string; qrData: string }> {
   if (input.isDirect) {
@@ -341,6 +341,7 @@ export async function activateTrackedQRCode(
       data: {
         userId,
         type: input.type,
+        name: input.name || null,
         content: input.content,
         foregroundColor: input.foregroundColor,
         backgroundColor: input.backgroundColor,

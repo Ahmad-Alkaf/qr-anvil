@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureUser } from "@/lib/auth";
-import { qrGenerateSchema } from "@/lib/qr";
+import { trackedActivationSchema } from "@/lib/qr";
 import { checkReservationMutationRateLimit } from "@/lib/rate-limit";
 import {
   activateTrackedQRCode,
@@ -35,7 +35,7 @@ export async function POST(
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
-    const parsed = qrGenerateSchema.safeParse(body);
+    const parsed = trackedActivationSchema.safeParse(body);
     if (!parsed.success) {
       logReservationRefusal("activate", 400, "INVALID_INPUT");
       return NextResponse.json(
