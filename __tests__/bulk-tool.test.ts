@@ -10,7 +10,7 @@ import { AR_TEXT } from "@/lib/bulk/text-ar";
 import { EN_TEXT } from "@/lib/bulk/text-en";
 import { memoryStorage } from "./helpers/memory-storage";
 import { parseHtml } from "./helpers/html";
-import { openPage, type FakePage } from "./helpers/react-page";
+import { closePages, openPage, type FakePage } from "./helpers/react-page";
 
 const mocks = vi.hoisted(() => ({
   auth: { isLoaded: true, userId: null as string | null },
@@ -55,7 +55,8 @@ beforeEach(() => {
       : new Response(JSON.stringify({ remaining: 30, codes: accountCodes })),
   );
 });
-afterEach(() => {
+afterEach(async () => {
+  await closePages();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -163,7 +164,7 @@ describe("texts in a list of links", () => {
   });
 });
 
-describe("a list with three columns", () => {
+describe("a list with columns", () => {
   const LIST = "Device name\tRoom\tHelp page\nPrinter 1\t1.01\thttps://example.com/1\nPrinter 2\t1.02\thttps://example.com/2";
   const isClosed = (node: FakePage["find"] extends (...args: never) => infer N ? N : never) => {
     for (let parent = node.parentNode; parent; parent = parent.parentNode) {
@@ -189,18 +190,63 @@ describe("a list with three columns", () => {
     expect(getFileCodes(mocks.makeZip)).toEqual(["1.01: https://example.com/1", "1.02: https://example.com/2"]);
   });
 
-  it("stays simple with two columns", async () => {
-    const page = await openTool();
+  it.each([["English", EN_TEXT], ["Arabic", AR_TEXT]])("has one line for two columns, in %s", async (_, text) => {
+    const page = await openTool(text);
     await enter(page, LINKS.join("\n"));
-    expect(page.has(EN_TEXT.report.nameOnLabel)).toBe(false);
-    expect(isClosed(page.byId("bulk-name-column"))).toBe(true);
+    const { nameOnLabel, codeOpens, codeShows, change } = text.report;
+    const getLine = () => page.find("summary", nameOnLabel).textContent;
+    expect(getLine()).toBe(`${nameOnLabel}: Table 1${codeOpens}: https://example.com/1${change}`);
+    // The fields are only there, behind the word "Change".
+    const box = page.find("summary", nameOnLabel).parentNode;
+    expect(box?.nodeName).toBe("DETAILS");
+    expect(page.all("select", /Table 1/)).toHaveLength(2);
+    expect(box?.textContent).toContain(page.byId("bulk-name-column").textContent);
+
+    // Nothing in this list tells that the names are in the second column.
+    await enter(page, "1001\tPrinter\n1002\tScanner");
+    expect(getLine()).toBe(`${nameOnLabel}: 1001${codeShows}: Printer${change}`);
+    await page.fire(page.byId("bulk-content-column"), "onChange", { target: { value: "0" } });
+    expect(getLine()).toBe(`${nameOnLabel}: Printer${codeShows}: 1001${change}`);
+    // Also after a choice for the name.
+    await page.fire(page.byId("bulk-name-column"), "onChange", { target: { value: "1" } });
+    await page.fire(page.byId("bulk-content-column"), "onChange", { target: { value: "1" } });
+    expect(getLine()).toBe(`${nameOnLabel}: 1001${codeShows}: Printer${change}`);
+    await page.fire(page.byId("bulk-content-column"), "onChange", { target: { value: "0" } });
+    await page.fire(page.find("button", text.files.zip), "onClick");
+    expect(getFileCodes(mocks.makeZip)).toEqual(["Printer: 1001", "Scanner: 1002"]);
+  });
+
+  it("shows the end of a long content", async () => {
+    const page = await openTool();
+    const link = `https://example.com/${"a".repeat(80)}`;
+    await enter(page, `A\t${link}/end-of-the-link`);
+    expect(page.find("summary", EN_TEXT.report.nameOnLabel).textContent).toMatch(/: https:\/\/example\.com\/a+…a+\/end-of-the-linkChange$/);
+  });
+
+  it("has no line without columns, or without a code", async () => {
+    const page = await openTool();
+    for (const list of ["https://example.com/1\nhttps://example.com/2", "Name\tLink\nCup\tSN-1"]) {
+      await enter(page, list);
+      expect(page.all("summary", EN_TEXT.report.nameOnLabel)).toHaveLength(0);
+    }
+    expect(isClosed(page.byId("bulk-content-column"))).toBe(true);
+  });
+
+  it("reads the first row again after the user deleted the heading", async () => {
+    const page = await openTool();
+    await enter(page, "Asset\tTag\nPrinter\tA-1\nScanner\tA-2");
+    expect(page.has("3 texts are ready")).toBe(true);
+    await page.fire(page.fields({ type: "checkbox" }).find(({ parentNode }) => parentNode!.textContent.includes("Asset"))!, "onChange", { target: { checked: true } });
+    expect(page.has("2 texts are ready")).toBe(true);
+    await enter(page, "Printer\tA-1\nScanner\tA-2");
+    expect(page.has("2 texts are ready")).toBe(true);
   });
 
   it("asks with the headings of the columns, and then shows the answer", async () => {
     const page = await openTool();
     await enter(page, "Name\tWebsite\tMenu\nCafe\thttps://example.com/c\thttps://example.com/menu");
     expect(page.has("1 link is ready")).toBe(false);
-    expect(page.has(EN_TEXT.report.nameOnLabel)).toBe(false);
+    expect(isClosed(page.byId("bulk-name-column"))).toBe(true);
     expect(page.has(EN_TEXT.question.noAnswer)).toBe(true);
     const answers = page.fields({ name: "bulk-question" }).map((field) => field.parentNode!.textContent);
     expect(answers[0]).toMatch(/^Websitehttps:\/\/example\.com\/c/);
@@ -216,12 +262,13 @@ describe("a paste with links behind the words", () => {
     .map((cells) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`)
     .join("")}</table>`;
   const preventDefault = vi.fn();
-  const paste = (page: FakePage, start: number, end: number, data: Record<string, string>) =>
-    page.fire(page.byId("bulk-list"), "onPaste", {
-      preventDefault,
-      currentTarget: { selectionStart: start, selectionEnd: end },
-      clipboardData: { getData: (type: string) => data[type] ?? "" },
-    });
+  const getEvent = (start: number, end: number, data: Record<string, string>) => ({
+    preventDefault,
+    currentTarget: { selectionStart: start, selectionEnd: end },
+    clipboardData: { getData: (type: string) => data[type] ?? "" },
+  });
+  const paste = (page: FakePage, ...change: Parameters<typeof getEvent>) =>
+    page.fire(page.byId("bulk-list"), "onPaste", getEvent(...change));
   beforeEach(() => vi.stubGlobal("DOMParser", class { parseFromString = parseHtml; }));
 
   it("shows the links, and the user can undo it", async () => {
@@ -253,6 +300,27 @@ describe("a paste with links behind the words", () => {
     const { length } = getList(page) as string;
     await paste(page, length, length, { "text/plain": "Pump 1\tOpen", "text/html": html.replace(/<tr>.*?Manual.*?<\/tr>|<tr><td>Pump 2.*?<\/tr>/g, "") });
     expect(getList(page)).toBe("Bar\thttps://example.com/bar\nPump 1\tOpen\thttps://example.com/1");
+  });
+
+  it.each([["short", 1], ["long", 3000]])("tells when the page cannot use them, in a %s list", async (_, count) => {
+    const page = await openTool();
+    preventDefault.mockClear();
+    // The plain text has one more row than the HTML text.
+    const text = `${"Pump 0\tOpen\n".repeat(count)}${plain}`;
+    // The browser gives the two events together.
+    if (count === 1) {
+      const onPaste = page.byId("bulk-list").props.onPaste as (event: object) => void;
+      onPaste(getEvent(0, 0, { "text/plain": text, "text/html": html }));
+      await enter(page, text.replaceAll("\r\n", "\n"));
+    } else await paste(page, 0, 0, { "text/plain": text, "text/html": html });
+    expect(preventDefault).toHaveBeenCalledTimes(count === 1 ? 0 : 1);
+    expect(getList(page)).toBe(text.replaceAll("\r\n", "\n"));
+    expect(page.has(EN_TEXT.list.linksLost)).toBe(true);
+    expect(page.has(EN_TEXT.list.linksShown)).toBe(false);
+    // The next change comes later.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await enter(page, LINKS.join("\n"));
+    expect(page.has(EN_TEXT.list.linksLost)).toBe(false);
   });
 
   it("without hidden links is the work of the browser", async () => {
@@ -588,20 +656,36 @@ describe("a file that the page cannot make", () => {
 });
 
 describe("a file that takes some time", () => {
-  async function openWorking() {
-    const page = await openTool();
-    await enter(page, LINKS.join("\n"));
+  async function startZip(page: FakePage) {
     mocks.makeZip.mockImplementation(
       (...args: Parameters<typeof makeZip>) =>
         new Promise((_, stop) => args[5]!.addEventListener("abort", () => stop(args[5]!.reason))),
     );
     await page.fire(page.find("button", EN_TEXT.files.zip), "onClick");
+  }
+
+  async function openWorking() {
+    const page = await openTool();
+    await enter(page, LINKS.join("\n"));
+    await startZip(page);
     return page;
   }
 
   it("stops with a message when the list changes", async () => {
     const page = await openWorking();
     await enter(page, [...LINKS, "Table 4\thttps://example.com/4"].join("\n"));
+    expect(page.has(EN_TEXT.files.stopped.changed)).toBe(true);
+    expect(mocks.download).not.toHaveBeenCalled();
+  });
+
+  it("stops when the user makes another choice for the names", async () => {
+    mocks.auth = { isLoaded: true, userId: "user-1" };
+    accountCodes = [getAccountCode(LINKS[0], 0), { ...getAccountCode(LINKS[1], 1), destinationUrl: "https://example.com/old" }];
+    const page = await openTool();
+    await enter(page, LINKS.join("\n"));
+    await page.fire(page.fields({ name: "bulk-mode" })[1], "onChange");
+    await startZip(page);
+    await page.fire(page.fields({ name: "bulk-same-names" })[0], "onChange");
     expect(page.has(EN_TEXT.files.stopped.changed)).toBe(true);
     expect(mocks.download).not.toHaveBeenCalled();
   });

@@ -97,9 +97,11 @@ describe("readList", () => {
     expect(readList("Room 1,Ali\nRoom 2,Sara").hasHeading).toBe(false);
     // A row with a text above rows with links.
     expect(getProblems("Printer,SN-1\nTable 1,https://example.com/1")).toEqual(["1: text"]);
+    expect(readList("Device,Tag\nPrinter,A-1\nScanner,A-2").hasHeading).toBe(true);
     // The page shows the choice when the first row has only titles.
-    expect(readList("Device,Tag\nPrinter,A-1\nScanner,A-2").mayHaveHeading).toBe(true);
-    expect(readList("Item\tManual\nPump 1\tOpen\nPump 2\tOpen").mayHaveHeading).toBe(true);
+    expect(readList("Asset,Tag\nPrinter,A-1\nScanner,A-2").mayHaveHeading).toBe(true);
+    expect(readList("Tag,Asset\nA-1,Printer\nA-2,Scanner").mayHaveHeading).toBe(true);
+    expect(readList("Part\tManual\nPump 1\tOpen\nPump 2\tOpen").mayHaveHeading).toBe(true);
     expect(readList("Cup,Red\nBox,Blue\nPen,Green").mayHaveHeading).toBe(false);
     expect(readList("Cup,Open\nBox,Open\nPen,Open").mayHaveHeading).toBe(false);
   });
@@ -196,10 +198,19 @@ describe("readList", () => {
     expect(readList(" \n\t\n")).toMatchObject({ rows: [], wrongRows: [], totalCount: 0 });
   });
 
-  it("reads a large list in a short time", () => {
-    const text = Array.from({ length: 20_000 }, (_, i) => `"Item, ${i}",https://example.com/${i}`).join("\n");
+  it("tells that a spreadsheet made a number shorter", () => {
+    const text = "Name\tBarcode\nCola\t6.281E+12\nWater\t6,281E+12\nTea\t6281001000012\nCup\tE+12";
+    expect(getProblems(text)).toEqual(["2: short-number", "3: short-number"]);
+    expect(read(text, { texts: ["6.281E+12"] })[0]).toBe("Cola=6.281E+12");
+  });
+
+  it.each([
+    ["many rows", Array.from({ length: 20_000 }, (_, i) => `"Item, ${i}",https://example.com/${i}`).join("\n"), MAX_ROWS],
+    ["many spaces in a cell", `A${" ".repeat(100_000)}b\thttps://example.com`, 1],
+    ["a map link with a long domain", `A\thttps://${"map.".repeat(1000)}x`, 0],
+  ])("reads %s in a short time", (_, text, count) => {
     const start = performance.now();
-    expect(readList(text).rows).toHaveLength(MAX_ROWS);
+    expect(readList(text).rows).toHaveLength(count);
     expect(performance.now() - start).toBeLessThan(3000);
   });
 });

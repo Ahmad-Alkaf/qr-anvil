@@ -8,6 +8,7 @@ import { MIN_READABLE_CONTRAST, type CodeDesign } from "@/lib/bulk/draw-code";
 import type { BulkWork } from "@/lib/bulk/draft";
 import { checkEntries, getRowRanges } from "@/lib/bulk/editable-codes";
 import type { CodeEntry } from "@/lib/bulk/labels";
+import { getKeptChoices } from "@/lib/bulk/list-change";
 import { readList, type ListRow, type SameNameChoice } from "@/lib/bulk/list";
 import {
   DEFAULT_SHEET_ID,
@@ -132,7 +133,8 @@ export function BulkTool({ text }: { text: BulkText }) {
   };
 
   const download = (kind: FileKind) => {
-    if (codes.run || logoFile.isPreparing) return;
+    // The page did not read the last change of the list yet.
+    if (codes.run || logoFile.isPreparing || listText !== work.text) return;
     if (kind === "zip") void files.makePictures(getEntries, design, work.format);
     else {
       void files.makeSheet(getEntries, design, {
@@ -201,7 +203,10 @@ export function BulkTool({ text }: { text: BulkText }) {
             value={work.text}
             separator={list.separator}
             onChange={(value, isNewList) =>
-              update({ text: value, ...(isNewList && { choices: {} }) })
+              update({
+                text: value,
+                choices: isNewList ? {} : getKeptChoices(work.choices, work.text, value),
+              })
             }
           />
           <ListReport

@@ -1,6 +1,6 @@
 import { FileSpreadsheet, ListOrdered, Sparkles, Trash2 } from "lucide-react";
 import { useRef, useState, type DragEvent, type RefObject } from "react";
-import { showHiddenLinks } from "@/lib/bulk/html-links";
+import { findHiddenLinks } from "@/lib/bulk/html-links";
 import { isNewList } from "@/lib/bulk/list-change";
 import { ListFileError, readListFile, type ListFileProblem } from "@/lib/bulk/list-file";
 import { isNumberRange, makeNumberedList } from "@/lib/bulk/numbered-list";
@@ -31,7 +31,8 @@ const LONG_PASTE = 3000;
 type Notice =
   | { kind: "file"; name: string; isGuess: boolean }
   | { kind: "problem"; problem: ListFileProblem }
-  | { kind: "restored" };
+  | { kind: "restored" }
+  | { kind: "linksLost" };
 
 /** The text for the "Undo" button, and why the page changed it. */
 interface LastText {
@@ -47,8 +48,10 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
   const [last, setLast] = useState<LastText | null>(null);
   const [isNumbered, setIsNumbered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  /** The user pastes over the full list. */
-  const isPastingAll = useRef(false);
+  /** The paste that comes now: over the full list, or with links behind the
+   * words that the page cannot show. */
+  const paste = useRef({ isAll: false, isLinkLost: false });
+  const isPastedList = (next: string) => paste.current.isAll || isNewList(value, next);
 
   const replace = (next: string, reason: LastText["reason"] = "replaced") => {
     setLast(value.trim() && value !== next ? { value, reason } : null);
@@ -109,32 +112,35 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
           onPaste={(event) => {
             const { selectionStart, selectionEnd } = event.currentTarget;
             const rest = value.slice(0, selectionStart) + value.slice(selectionEnd);
-            isPastingAll.current = rest.trim() === "";
+            const isAll = rest.trim() === "";
             // The text field changes the line ends of Windows in the same way.
             const pasted = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
-            const withLinks = showHiddenLinks(pasted, event.clipboardData.getData("text/html"));
-            if (withLinks !== null) {
+            const hidden = findHiddenLinks(pasted, event.clipboardData.getData("text/html"));
+            const isLinkLost = hidden?.list === null;
+            paste.current = { isAll, isLinkLost };
+            if (hidden && hidden.list !== null) {
               event.preventDefault();
               const insert = (part: string) =>
                 value.slice(0, selectionStart) + part + value.slice(selectionEnd);
-              const next = insert(withLinks);
+              const next = insert(hidden.list);
               setNotice(null);
               setLast({ value: insert(pasted), reason: "linksShown" });
-              onChange(next, isPastingAll.current || isNewList(value, next));
-            } else if (isPastingAll.current && pasted.length > LONG_PASTE) {
+              onChange(next, isPastedList(next));
+            } else if (isAll && pasted.length > LONG_PASTE) {
               event.preventDefault();
               replace(pasted);
+              if (isLinkLost) setNotice({ kind: "linksLost" });
             }
             // The change comes before the timer.
             window.setTimeout(() => {
-              isPastingAll.current = false;
+              paste.current = { isAll: false, isLinkLost: false };
             });
           }}
           onChange={(event) => {
             const next = event.target.value;
             setLast(null);
-            setNotice(null);
-            onChange(next, isPastingAll.current || isNewList(value, next));
+            setNotice(paste.current.isLinkLost ? { kind: "linksLost" } : null);
+            onChange(next, isPastedList(next));
           }}
           className={cn(
             inputClass,
@@ -214,6 +220,7 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
           <p className="mt-3 text-red-400">{t.fileProblem[notice.problem]}</p>
         )}
         {notice?.kind === "restored" && <p className="mt-3">{t.restored}</p>}
+        {notice?.kind === "linksLost" && <p className="mt-3 text-amber-300">{t.linksLost}</p>}
         {last && (
           <p className="flex flex-wrap items-center gap-x-2">
             {t[last.reason]}

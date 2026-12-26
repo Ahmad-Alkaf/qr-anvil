@@ -1,3 +1,5 @@
+import type { ListChoices } from "./list";
+
 /** The rows of a list, without the empty ones. */
 function getLines(text: string): string[] {
   return text
@@ -25,4 +27,13 @@ export function isNewList(last: string, next: string): boolean {
   while (sameEnd < length - same && last.at(-1 - sameEnd) === next.at(-1 - sameEnd)) sameEnd++;
   const removed = last.length - same - sameEnd;
   return lastLines.length > 1 ? removed > 1 : removed * 2 > last.trim().length;
+}
+
+/** The choices after an edit. When the user deletes the first row, the choice
+ * for the heading is not for the row that is the first one now. */
+export function getKeptChoices(choices: ListChoices, last: string, next: string): ListChoices {
+  const [first, ...others] = getLines(last);
+  const [nextFirst] = getLines(next);
+  const isFirstDeleted = nextFirst !== first && others.includes(nextFirst);
+  return isFirstDeleted ? { ...choices, hasHeading: undefined } : choices;
 }

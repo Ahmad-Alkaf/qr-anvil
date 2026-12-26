@@ -6,6 +6,7 @@ import {
   getReadings,
   getUsualCount,
   LINK_HEADING,
+  MAX_OPTIONS,
   type FixedChoices,
   type Reading,
   type Table,
@@ -46,6 +47,8 @@ export type TextProblem =
   | "text"
   /** "htps://example.com". */
   | "link-error"
+  /** "6.281E+12": a spreadsheet shows a long number in this way. */
+  | "short-number"
   /** A link is in the text, and the code would not open it. */
   | "link-in-text";
 
@@ -132,8 +135,6 @@ export interface ReadList {
   sameText: string | null;
 }
 
-/** The page asks one question with a small number of choices. */
-const MAX_OPTIONS = 4;
 /** With a heading, and one more to know that the list is too long. */
 const MAX_READ_ROWS = MAX_ROWS + 2;
 
@@ -311,9 +312,13 @@ function getNameColumn(
   chosen: number | undefined,
 ): number {
   if (chosen !== undefined && chosen < columns.length) return chosen;
+  const getRank = (index: number) => getNameRank(headings[index] ?? "");
+  /** False for a column with merged cells: only the first row of a group has a text. */
+  const isFilled = (index: number) =>
+    rows.filter(({ cells }) => cells[index]?.value).length * 2 > rows.length;
   const others = columns
     .flatMap((_, index) => (index === contentColumn ? [] : [index]))
-    .toSorted((a, b) => getNameRank(headings[b] ?? "") - getNameRank(headings[a] ?? ""));
+    .toSorted((a, b) => getRank(b) - getRank(a) || Number(isFilled(b)) - Number(isFilled(a)));
   const isMostly = (index: number, isKind: (value: string) => boolean) => {
     const values = rows.map(({ cells }) => cells[index]?.value ?? "").filter(Boolean);
     return values.filter(isKind).length * 2 > values.length;
@@ -408,8 +413,8 @@ function getExampleRows(views: View[]): number[] {
   return examples.sort((a, b) => a - b);
 }
 
-/** Titles in the first row, and a number or the same text in each content below
- * it. */
+/** Titles in the first row, and below it a number in each name or in each
+ * content, or the same text in each content. */
 function mayHaveHeading([first, ...others]: RowCells[]): boolean {
   return (
     others.length > 1 &&
@@ -418,6 +423,7 @@ function mayHaveHeading([first, ...others]: RowCells[]): boolean {
     !/\d/.test(first.name + first.content) &&
     !findAddress(first.content) &&
     (others.every(({ content }) => /\d/.test(content) || findAddress(content)) ||
+      others.every(({ name }) => /\d/.test(name)) ||
       others.every(({ content }) => content === others[0].content && content !== first.content))
   );
 }
@@ -532,8 +538,8 @@ function readContent(text: string, addHttps: boolean): ReadContent {
   if (!text) return { problem: "no-content" };
   const isFull = /^https?:/i.test(text);
   if (isFull && /\s/.test(text)) return { problem: "space-in-link" };
-  // The other quote is in another cell.
-  if (isFull && /["“”„«»]$/.test(text)) return { problem: "not-a-link" };
+  // The other quote is in another cell, or a web page shows only the start.
+  if (isFull && /["“”„«»…]$/.test(text)) return { problem: "not-a-link" };
   const link = isFull || findAddress(text)?.isFull === false ? parseLink(text) : null;
   if (link?.status === "ok" && (isFull || addHttps)) {
     return { content: link.address, isLink: true, isBare: !isFull };
@@ -547,6 +553,7 @@ function readContent(text: string, addHttps: boolean): ReadContent {
 
 function getTextProblem(content: string, hasLinks: boolean): TextProblem | null {
   if (looksLikeWrongLink(content)) return "link-error";
+  if (/^-?\d(?:[.,]\d+)?E\+\d+$/i.test(content)) return "short-number";
   if (/https?:\/\//i.test(content)) return "link-in-text";
   return hasLinks ? "text" : null;
 }

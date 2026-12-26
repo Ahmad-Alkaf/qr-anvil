@@ -55,54 +55,10 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
     </label>
   );
 
-  // The user must see the columns of a list that has more than two.
-  const areColumnsShown = list.columns.length > 2 && !isAsking;
-  const [example] = rows;
-  const columnChoice = list.columns.length > 1 && rows.length + wrongRows.length > 0 && (
-    <>
-      <ColumnSelect
-        id="bulk-name-column"
-        label={areColumnsShown ? t.nameOnLabel : t.nameColumn}
-        text={text}
-        columns={list.columns}
-        value={list.nameColumn}
-        canBeEmpty
-        onChange={(nameColumn) => choose({ nameColumn })}
-      >
-        {areColumnsShown && example && (
-          <>
-            {t.row(example.number)}: <bdi className="text-white">{keepNumberOrder(example.name) || t.noColumn}</bdi>
-          </>
-        )}
-      </ColumnSelect>
-      <ColumnSelect
-        id="bulk-content-column"
-        label={
-          !areColumnsShown ? t.contentColumn : example && !example.isLink ? t.codeShows : t.codeOpens
-        }
-        text={text}
-        columns={list.columns}
-        value={list.contentColumn}
-        onChange={(contentColumn) =>
-          choose({
-            contentColumn,
-            // The two columns change places.
-            nameColumn:
-              contentColumn === list.nameColumn ? list.contentColumn : choices.nameColumn,
-          })
-        }
-      >
-        {areColumnsShown && example && (
-          <>
-            {t.row(example.number)}:{" "}
-            <bdi dir={example.isLink ? "ltr" : "auto"} className="text-white">
-              {shorten(getReadableContent(example), 80)}
-            </bdi>
-          </>
-        )}
-      </ColumnSelect>
-    </>
-  );
+  // A wrong column shows only in the print, so the user must see the columns.
+  const areColumnsShown =
+    !isAsking && (list.columns.length > 2 || (list.columns.length === 2 && rows.length > 0));
+  const fieldProps = { text, list, choices, choose };
   const ResultIcon = list.sameText === null ? CheckCircle2 : TriangleAlert;
 
   return (
@@ -147,10 +103,8 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
         )}
       </div>
 
-      {areColumnsShown && columnChoice && (
-        <div className="grid gap-4 rounded-xl border border-gray-700 p-4 sm:grid-cols-2">
-          {columnChoice}
-        </div>
+      {areColumnsShown && (
+        <Columns {...fieldProps}>{!isHeadingShown && headingChoice}</Columns>
       )}
 
       {joinedRows.slice(0, MAX_SHOWN).map((row) => (
@@ -242,9 +196,9 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
                   ))}
                 </select>
               </div>
-              {!areColumnsShown && columnChoice}
+              {!areColumnsShown && list.columns.length > 1 && <ColumnFields {...fieldProps} />}
             </div>
-            {!isHeadingShown && headingChoice}
+            {!areColumnsShown && !isHeadingShown && headingChoice}
           </div>
         </details>
       )}
@@ -297,6 +251,107 @@ function RowCells({ cells }: { cells: string[] }) {
   );
 }
 
+interface ColumnFieldsProps {
+  text: BulkText;
+  list: ReadList;
+  choices: ListChoices;
+  choose: (changes: ListChoices) => void;
+}
+
+/** Tells which column is the name and which one is in the code, with the first
+ * code as an example. With two columns, the fields are behind one tap. */
+function Columns({ children, ...props }: ColumnFieldsProps & { children: ReactNode }) {
+  const { text, list } = props;
+  const t = text.report;
+  const [example] = list.rows;
+  const examples = example && [
+    <bdi key="name" className={example.name && "text-white"}>
+      {keepNumberOrder(cutMiddle(example.name)) || t.noColumn}
+    </bdi>,
+    <bdi key="content" dir={example.isLink ? "ltr" : "auto"} className="text-white">
+      {cutMiddle(getReadableContent(example))}
+    </bdi>,
+  ];
+  const boxClass = "space-y-4 rounded-xl border border-gray-700 p-4";
+  const gridClass = "grid gap-4 sm:grid-cols-2";
+  if (list.columns.length > 2) {
+    return (
+      <div className={boxClass}>
+        <div className={gridClass}>
+          <ColumnFields {...props} examples={examples} />
+        </div>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <details className="text-sm leading-6 text-gray-400">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 rounded-sm focus-visible:outline-2 focus-visible:outline-primary-light [&::-webkit-details-marker]:hidden">
+        {examples?.map((node, index) => (
+          <span key={index} className="min-w-0 wrap-anywhere">
+            {getColumnLabels(props)[index]}: {node}
+          </span>
+        ))}
+        <span className="font-medium text-primary-light underline underline-offset-4">{t.change}</span>
+      </summary>
+      <div className={cn(boxClass, "mt-2")}>
+        <div className={gridClass}>
+          <ColumnFields {...props} />
+        </div>
+        {children}
+      </div>
+    </details>
+  );
+}
+
+function getColumnLabels({ text, list }: Pick<ColumnFieldsProps, "text" | "list">) {
+  const { nameOnLabel, codeOpens, codeShows } = text.report;
+  return [nameOnLabel, list.rows[0]?.isLink === false ? codeShows : codeOpens];
+}
+
+function ColumnFields(props: ColumnFieldsProps & { examples?: ReactNode[] }) {
+  const { text, list, choices, choose, examples } = props;
+  const labels = getColumnLabels(props);
+  const getExample = (index: number) =>
+    examples && (
+      <>
+        {text.report.row(list.rows[0].number)}: {examples[index]}
+      </>
+    );
+  return (
+    <>
+      <ColumnSelect
+        id="bulk-name-column"
+        label={labels[0]}
+        text={text}
+        columns={list.columns}
+        value={list.nameColumn}
+        canBeEmpty
+        onChange={(nameColumn) => choose({ nameColumn })}
+      >
+        {getExample(0)}
+      </ColumnSelect>
+      <ColumnSelect
+        id="bulk-content-column"
+        label={labels[1]}
+        text={text}
+        columns={list.columns}
+        value={list.contentColumn}
+        onChange={(contentColumn) =>
+          choose({
+            contentColumn,
+            // The two columns change places.
+            nameColumn:
+              contentColumn === list.nameColumn ? list.contentColumn : choices.nameColumn,
+          })
+        }
+      >
+        {getExample(1)}
+      </ColumnSelect>
+    </>
+  );
+}
+
 interface ColumnSelectProps {
   id: string;
   label: string;
@@ -309,7 +364,16 @@ interface ColumnSelectProps {
   children?: ReactNode;
 }
 
-function ColumnSelect({ id, label, text, columns, value, canBeEmpty, onChange, children }: ColumnSelectProps) {
+function ColumnSelect({
+  id,
+  label,
+  text,
+  columns,
+  value,
+  canBeEmpty,
+  onChange,
+  children,
+}: ColumnSelectProps) {
   const t = text.report;
   return (
     <div className="min-w-0">
@@ -336,9 +400,17 @@ function ColumnSelect({ id, label, text, columns, value, canBeEmpty, onChange, c
   );
 }
 
-function shorten(text: string, length = 24): string {
+/** The start and the end of a long text: both can show a wrong column. */
+function cutMiddle(text: string): string {
   const letters = Array.from(text.replace(/\s+/g, " "));
-  return letters.length > length ? `${letters.slice(0, length).join("")}…` : letters.join("");
+  return letters.length > 60
+    ? `${letters.slice(0, 35).join("")}…${letters.slice(-24).join("")}`
+    : letters.join("");
+}
+
+function shorten(text: string): string {
+  const letters = Array.from(text.replace(/\s+/g, " "));
+  return letters.length > 24 ? `${letters.slice(0, 24).join("")}…` : letters.join("");
 }
 
 function getProblemText({ report }: BulkText, { problem, sameAs }: WrongRow): string {

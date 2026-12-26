@@ -103,10 +103,12 @@ const SURE: ListCase[] = [
   { is: "a column of short addresses before the names", list: rows("shop1.example.com\tShop 1\thttps://dir.example.com/1", "shop2.example.com\tShop 2\thttps://dir.example.com/2"), codes: ["Shop 1=https://dir.example.com/1", "Shop 2=https://dir.example.com/2"] },
   { is: "short addresses as the only names", list: rows(`booking.com\t${E}/1`, `example.org\t${E}/2`), codes: [`booking.com=${E}/1`, `example.org=${E}/2`] },
 
+  { is: "names with a link in them", list: rows(`Go ${E}/x\t${E}/a`, `Go ${E}/y\t${E}/b`), codes: [`=${E}/a`, `=${E}/b`] },
+  { is: "merged cells before the names", list: rows(`Hall\tTable 1\t${E}/1`, `\tTable 2\t${E}/2`, `\tTable 3\t${E}/3`, `Roof\tTable 4\t${E}/4`), codes: [`Table 1=${E}/1`, `Table 2=${E}/2`, `Table 3=${E}/3`, `Table 4=${E}/4`] },
   // The separator is in the link or in the content.
   { is: "links in quotes", list: rows(`A,"${E}/cart?ids=11,12"`, `B,"${E}/cart?ids=21,22"`), codes: [`A=${E}/cart?ids=11,12`, `B=${E}/cart?ids=21,22`] },
   { is: "links with commas in a list with tabs", list: rows(`A\t${E}/cart?ids=11,12`, `B\t${E}/a,b.html`), codes: [`A=${E}/cart?ids=11,12`, `B=${E}/a,b.html`] },
-  { is: "links with a comma in each row, below two titles", list: rows("Name,Link", `A,${E}/cart?ids=11,12`, `B,${E}/cart?ids=21,22`), codes: [`A=${E}/cart?ids=11,12`, `B=${E}/cart?ids=21,22`] },
+  { is: "links in quotes, and a cell after them", list: rows(`A,"${E}/a",x=1`, `B,"${E}/b",x=2`), codes: [`A=${E}/a`, `B=${E}/b`] },
   { is: "links with semicolons in a list with commas", list: rows(`A,${E}/a;b=1`, `B,${E}/c`), codes: [`A=${E}/a;b=1`, `B=${E}/c`] },
   { is: "map links", list: rows(`Riyadh,${MAP}`, "Office,https://maps.google.com/?q=24.7136,46.6753", "Bar,https://waze.com/ul?ll=24.7,46.6&navigate=yes"), codes: [`Riyadh=${MAP}`, "Office=https://maps.google.com/?q=24.7136,46.6753", "Bar=https://waze.com/ul?ll=24.7,46.6&navigate=yes"] },
   { is: "a map link with an address, and a date", list: "Office,https://www.google.com/maps/place/King+Fahd+Rd,+Riyadh/@24.7136,46.6753,17z,12/05/2026", codes: ["Office=https://www.google.com/maps/place/King+Fahd+Rd,+Riyadh/@24.7136,46.6753,17z"] },
@@ -127,6 +129,15 @@ const SURE: ListCase[] = [
   // Texts.
   { is: "a name and a text", list: rows("Printer,SN-001", "Scanner,SN-002"), codes: ["Printer=SN-001", "Scanner=SN-002"] },
   { is: "a text with an Arabic comma in a CSV file", list: rows("Name,Content", "طابعة 1,رقم 23، الدور 3", "طابعة 2,رقم 24، الدور 1"), codes: ["طابعة 1=رقم 23، الدور 3", "طابعة 2=رقم 24، الدور 1"] },
+  { is: "the ID first", list: rows("Asset ID\tAsset name", "A-1001\tPrinter", "A-1002\tScanner"), codes: ["Printer=A-1001", "Scanner=A-1002"] },
+  { is: "the ID after the name", list: rows("Asset name\tAsset ID", "Printer\tA-1001", "Scanner\tA-1002"), codes: ["Printer=A-1001", "Scanner=A-1002"] },
+  { is: "the number of a person first", list: rows("Employee ID,Employee name", "1001,Sara Ali", "1002,Omar Saleh"), codes: ["Sara Ali=1001", "Omar Saleh=1002"] },
+  { is: "the number of a product first", list: rows("SKU,Product", "6281001,Cola", "6281002,Water"), codes: ["Cola=6281001", "Water=6281002"] },
+  { is: "the number of a person first (Arabic)", list: rows("رقم الموظف\tاسم الموظف", "1001\tسارة", "1002\tعمر"), codes: ["سارة=1001", "عمر=1002"] },
+  { is: "the number of a product first (Arabic)", list: rows("الباركود\tالمنتج", "6281001\tكولا", "6281002\tماء"), codes: ["كولا=6281001", "ماء=6281002"] },
+  // Nothing tells the names. The page shows the two columns with an example.
+  { is: "the ID first, without a heading", list: rows("1001,Sara Ali", "1002,Omar Saleh"), codes: ["1001=Sara Ali", "1002=Omar Saleh"] },
+  { is: "questions, and no heading", list: rows("Your name?,Text field", "Your room?,Number field"), codes: ["Your name?=Text field", "Your room?=Number field"] },
   { is: "a row without its text", list: rows("Printer,SN-001", "Scanner,SN-002", "Kitchen"), codes: ["Printer=SN-001", "Scanner=SN-002"], wrong: ["3: no-content"] },
   { is: "the serial number first (heading)", list: rows("Serial number\tDevice\tFloor", "SN-1\tPrinter\t2"), codes: ["Printer=SN-1"] },
 
@@ -148,6 +159,9 @@ const SURE: ListCase[] = [
 const ASKS: ListCase[] = [
   { is: "a comma in each link, without a heading", list: rows(`A,${E}/cart?ids=11,12`, `B,${E}/cart?ids=21,22`, `C,${E}/cart?ids=31,32`), row: 1, asks: [`${E}/cart?ids=11`, `${E}/cart?ids=11,12`], codes: [`A=${E}/cart?ids=11`, `B=${E}/cart?ids=21`, `C=${E}/cart?ids=31`], last: [`A=${E}/cart?ids=11,12`, `B=${E}/cart?ids=21,22`, `C=${E}/cart?ids=31,32`] },
   { is: "a comma in one link", list: rows(`Red,${E}/red`, `Both,${E}/red,blue`, `Blue,${E}/blue`), row: 2, asks: [`${E}/red`, `${E}/red,blue`], codes: [`Red=${E}/red`, `Both=${E}/red`, `Blue=${E}/blue`], last: [`Red=${E}/red`, `Both=${E}/red,blue`, `Blue=${E}/blue`] },
+  // The commas can be in the links, or the heading does not name the last column.
+  { is: "a comma in each link below two titles", list: rows("Name,Link", `A,${E}/cart?ids=11,12`, `B,${E}/cart?ids=21,22`), row: 2, asks: [`${E}/cart?ids=11`, `${E}/cart?ids=11,12`], codes: [`A=${E}/cart?ids=11`, `B=${E}/cart?ids=21`], last: [`A=${E}/cart?ids=11,12`, `B=${E}/cart?ids=21,22`] },
+  { is: "a number in each row after the last title", list: rows("Name,Link", `A,${E}/a,5`, `B,${E}/b,7`), row: 2, asks: [`${E}/a`, `${E}/a,5`], codes: [`A=${E}/a`, `B=${E}/b`], last: [`A=${E}/a,5`, `B=${E}/b,7`] },
   { is: "a comma in one link below two titles", list: rows("Name,Link", `Red,${E}/red`, `Both,${E}/red,blue`), row: 3, asks: [`${E}/red`, `${E}/red,blue`], codes: [`Red=${E}/red`, `Both=${E}/red`], last: [`Red=${E}/red`, `Both=${E}/red,blue`] },
   { is: "a comma in one link of links only", list: rows(`${E}/a,b`, `${E}/c`, `${E}/d`), row: 1, asks: [`${E}/a`, `${E}/a,b`], codes: [`b=${E}/a`, `=${E}/c`, `=${E}/d`], last: [`=${E}/a,b`, `=${E}/c`, `=${E}/d`] },
   { is: "a page with a comma", list: `Page,${E}/a,b.html`, row: 1, asks: [`${E}/a`, `${E}/a,b.html`], codes: [`Page=${E}/a`], last: [`Page=${E}/a,b.html`] },
@@ -178,6 +192,7 @@ const ASKS: ListCase[] = [
   { is: "two titles for a link", list: rows("Name\tWebsite\tMenu link", `Bar\t${E}\t${E}/menu`), row: 2, asks: [E, `${E}/menu`], heads: ["Website", "Menu link"], codes: [`Bar=${E}`], last: [`Bar=${E}/menu`] },
   { is: "an email with commas in its text", list: rows("Help,mailto:help@example.com?subject=Hello, room 5", "Shop,mailto:shop@example.com"), row: 1, asks: ["mailto:help@example.com?subject=Hello", "mailto:help@example.com?subject=Hello, room 5"], codes: ["Help=mailto:help@example.com?subject=Hello", "Shop=mailto:shop@example.com"], last: ["Help=mailto:help@example.com?subject=Hello, room 5", "Shop=mailto:shop@example.com"] },
   { is: "three columns with texts", list: rows("Printer\tSN-001\tFloor 2", "Scanner\tSN-002\tFloor 3"), row: 1, asks: ["Printer", "SN-001", "Floor 2"], codes: ["SN-001=Printer", "SN-002=Scanner"], last: ["Printer=Floor 2", "Scanner=Floor 3"] },
+  { is: "six columns with texts", list: rows("a1\tb1\tc1\td1\te1\tf1", "a2\tb2\tc2\td2\te2\tf2"), row: 1, asks: ["a1", "b1", "c1", "d1", "e1", "f1"], codes: ["b1=a1", "b2=a2"], last: ["a1=f1", "a2=f2"] },
   { is: "names and texts with commas", list: rows("Card 1, Happy birthday, Sara!", "Card 2, Congratulations, Omar, and good luck"), row: 1, asks: ["Card 1, Happy birthday, Sara!", "Happy birthday", "Happy birthday, Sara!"], codes: ["=Card 1, Happy birthday, Sara!", "=Card 2, Congratulations, Omar, and good luck"], last: ["Card 1=Happy birthday, Sara!", "Card 2=Congratulations, Omar, and good luck"] },
   { is: "names and texts with the same number of commas (Arabic)", list: rows("غرفة 1، أهلًا بكم، كلمة السر 1234", "غرفة 2، أهلًا بكم، كلمة السر 5678"), row: 1, asks: ["غرفة 1", "أهلًا بكم", "أهلًا بكم، كلمة السر 1234", "كلمة السر 1234"], codes: ["أهلًا بكم=غرفة 1", "أهلًا بكم=غرفة 2"], last: ["غرفة 1=كلمة السر 1234", "غرفة 2=كلمة السر 5678"] },
   { is: "a column that most rows do not have", list: rows("Printer\tSN-001\tFloor 2\tnew", "Scanner\tSN-002\tFloor 3\t", "Screen\tSN-003\tFloor 1\t"), row: 1, asks: ["Printer", "SN-001", "Floor 2"], codes: ["SN-001=Printer", "SN-002=Scanner", "SN-003=Screen"], last: ["Printer=Floor 2", "Scanner=Floor 3", "Screen=Floor 1"] },

@@ -36,6 +36,8 @@ export const EN_TEXT: BulkText = {
     cleared: "The list is empty now.",
     restored: "The change is undone.",
     linksShown: "The cells had links behind the words. The list now shows the links.",
+    linksLost:
+      "The text that you pasted has links behind the words, but the list did not get them. Paste the links themselves.",
     removed: "Your session ended or you changed the account, so the list was removed from this page.",
     fileOpened: (name) => `${name} is open.`,
     fileGuess:
@@ -104,6 +106,8 @@ export const EN_TEXT: BulkText = {
         "This row has more columns than the others. If the text has a comma, put the text in quotes.",
       text: "This is a text, not a link.",
       "link-error": "This link has a typing error. The code would only show it as a text.",
+      "short-number":
+        "A spreadsheet made this number shorter, and some digits are missing. Set the format of the cells to “Number”, and copy them again.",
       "link-in-text": "This text has a link in it. The code would not open the link.",
     },
     repeated: (firstRow) =>
@@ -133,9 +137,8 @@ export const EN_TEXT: BulkText = {
       "arabic-comma": "Arabic comma ،",
       none: "Nothing: each row is one text",
     },
-    nameColumn: "Name",
-    contentColumn: "Link or text",
     noColumn: "No name",
+    change: "Change",
     nameOnLabel: "Name on the label",
     codeOpens: "The code opens",
     codeShows: "The code shows",

@@ -66,8 +66,8 @@ export const LINK_HEADING =
 const PICTURE_HEADING =
   /(?:^|[^a-z])(?:image|photo|picture|logo)s?(?:$|[^a-z])|صور|شعار/i;
 
-/** More choices do not help the user. */
-const MAX_COLUMNS_TO_ASK = 5;
+/** The page asks one question with a small number of choices. */
+export const MAX_OPTIONS = 8;
 const MAX_MIDDLE_ENDS = 2;
 
 /** How sure the heading tells that its column has the names: 2, 1, or 0. */
@@ -119,16 +119,15 @@ function readTable(lines: TableRow[], separator: Separator, hasHeading?: boolean
 }
 
 /** The first row is a heading when it has the usual words, or when it has only
- * titles, and the rows below it have links. */
+ * titles, and one is a name, or the rows below it have links. */
 function isHeading([first, ...others]: Row[]): boolean {
   if (others.length === 0 || first.addresses.some(Boolean)) return false;
   const titles = first.cells.map(({ value }) => value).filter(Boolean);
   if (titles.some((title) => CONTENT_HEADINGS.test(title))) return true;
+  // A serial number, an email address, or a sentence is not a title.
+  if (titles.length < 2 || titles.some((title) => /[\d@?!؟]/.test(title))) return false;
   const linkCount = others.filter(({ addresses }) => addresses.some(Boolean)).length;
-  // A first row with a serial number or an email address is not a heading.
-  return (
-    titles.length > 1 && linkCount * 2 > others.length && !titles.some((title) => /[\d@]/.test(title))
-  );
+  return linkCount * 2 > others.length || titles.some((title) => getNameRank(title) > 0);
 }
 
 /** The cells up to the last one with a text. */
@@ -236,7 +235,11 @@ function getContentColumns({ separator, heading, body }: Table, columnCount: num
   // Only texts. The usual sequence is the name and then the text.
   const named = indexes.filter((index) => CONTENT_HEADINGS.test(headings[index]));
   if (named.length === 1) return named;
-  if (columnCount < 3) return [columnCount - 1];
+  if (columnCount < 3) {
+    // "Asset ID | Asset name"
+    const isNameLast = columnCount === 2 && getNameRank(headings[0]) < getNameRank(headings[1]);
+    return [isNameLast ? 0 : columnCount - 1];
+  }
   // Rows with different numbers of cells: the texts have the separator in them.
   if (!heading && separator !== "tab" && getUsualCount(body).share <= 0.5) return [1];
   const columns = indexes.filter(
@@ -244,7 +247,7 @@ function getContentColumns({ separator, heading, body }: Table, columnCount: num
       getNameRank(headings[index]) === 0 &&
       body.filter(({ cells }) => cells[index]?.value).length * 2 > body.length,
   );
-  return columns.length > 0 ? columns.slice(0, MAX_COLUMNS_TO_ASK) : [1];
+  return columns.length > 0 ? columns.slice(0, MAX_OPTIONS) : [1];
 }
 
 /** The number of cells after the content that can be more of it. */
@@ -281,16 +284,9 @@ function getEnds({ separator, heading, body }: Table, column: number): Reading["
     return column === (heading ? heading.cells.length - 1 : 1) ? ["all", 0] : ["all"];
   }
 
-  if (heading) {
-    const columnCount = heading.cells.length;
-    if (rows.every(({ cells }) => cells.length <= columnCount)) return ["all"];
-    const after = Math.max(0, columnCount - column - 1);
-    // The link is the last column, and each row has more cells than the heading.
-    const isAlwaysMore =
-      after === 0 &&
-      rows.every((row, index) => open[index] > 0 && open[index] === getFilledCount(row) - column - 1);
-    return isAlwaysMore ? [0] : ["all", after];
-  }
+  // A row with more cells than the heading has a separator in its link, or the
+  // heading does not name each column.
+  if (heading) return ["all", Math.max(0, heading.cells.length - column - 1)];
 
   const isTable = rows.every(({ cells }) => cells.length === rows[0].cells.length);
   const withNext = rows.filter(({ cells }) => cells[column + 1]?.value);

@@ -32,6 +32,8 @@ export interface BulkText {
     restored: string;
     /** The cells of the paste had links behind their words. */
     linksShown: string;
+    /** The same, but the page cannot tell the places of the links. */
+    linksLost: string;
     /** The user signed out, and the list left the page. */
     removed: string;
     fileOpened: (name: string) => string;
@@ -86,10 +88,10 @@ export interface BulkText {
     reading: string;
     separator: string;
     separators: Record<Separator, string>;
-    nameColumn: string;
-    contentColumn: string;
     noColumn: string;
-    /** The two choices of a list with many columns. */
+    /** Opens the choices for the columns. */
+    change: string;
+    /** What the page uses from the columns, with an example. */
     nameOnLabel: string;
     codeOpens: string;
     codeShows: string;

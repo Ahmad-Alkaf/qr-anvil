@@ -10,8 +10,14 @@ class HtmlNode {
     private readonly attributes: Record<string, string> = {},
   ) {}
 
-  get textContent(): string {
-    return this.children.map((child) => (typeof child === "string" ? child : child.textContent)).join("");
+  get nodeName() {
+    return this.tag.toUpperCase();
+  }
+
+  get childNodes(): object[] {
+    return this.children.map((child) =>
+      typeof child === "string" ? { nodeName: "#text", nodeValue: child, childNodes: [] } : child,
+    );
   }
 
   get cells() {
@@ -30,9 +36,12 @@ class HtmlNode {
     return this.attributes[name] ?? null;
   }
 
-  querySelectorAll(tag: string): HtmlNode[] {
+  /** Finds the elements with one of the names: "a, td". */
+  querySelectorAll(tags: string): HtmlNode[] {
     return this.children.flatMap((child) =>
-      child instanceof HtmlNode ? [...(child.tag === tag ? [child] : []), ...child.querySelectorAll(tag)] : [],
+      child instanceof HtmlNode
+        ? [...(tags.split(", ").includes(child.tag) ? [child] : []), ...child.querySelectorAll(tags)]
+        : [],
     );
   }
 }

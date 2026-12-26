@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { showHiddenLinks } from "@/lib/bulk/html-links";
+import { findHiddenLinks } from "@/lib/bulk/html-links";
 import { readList } from "@/lib/bulk/list";
 import { parseHtml } from "./helpers/html";
 
 const E = "https://example.com";
-const show = (plain: string, html: string) => showHiddenLinks(plain, html, parseHtml);
+/** The list, "lost" when the page cannot use the links, or null without links. */
+const show = (plain: string, html: string) => {
+  const hidden = findHiddenLinks(plain, html, parseHtml);
+  return hidden && (hidden.list ?? "lost");
+};
 const read = (list: string | null) =>
   readList(list ?? "").rows.map(({ name, content }) => `${name}=${content}`);
 
@@ -104,21 +108,74 @@ describe.each([["Excel", toExcel], ["Google Sheets", toSheets]])("a paste from %
 describe("another HTML text", () => {
   const rows: Cell[][] = [["A", ["Open", `${E}/1`]], ["B", ["Open", `${E}/2`]]];
 
-  it("is not used when it has other cells than the plain text", () => {
-    expect(show("A\tView\nB\tView", toExcel(rows))).toBeNull();
-    expect(show("A Open B Open", toExcel(rows))).toBeNull();
-    expect(show("A\tOpen", `<p><a href="${E}/1">Open</a></p>`)).toBeNull();
+  it("is not used when it has another text than the plain text", () => {
+    expect(show("A\tView\nB\tView", toExcel(rows))).toBe("lost");
+    // A program can leave out a hidden row in only one of the two.
+    expect(show("B\tOpen", toExcel(rows))).toBe("lost");
+    expect(show("A\tOpen\nB\tOpen\nC\tOpen", toExcel(rows))).toBe("lost");
+    expect(show("A\tOpen", `<p>A <a href="${E}/1">Open</a></p>`)).toBe("lost");
     expect(show("A\tOpen", "")).toBeNull();
   });
 
   it("is not used for a cell with two links", () => {
     const html = `<table><tr><td>A</td><td><a href="${E}/en">Menu</a> <a href="${E}/ar">Arabic</a></td></tr></table>`;
-    expect(show("A\tMenu Arabic", html)).toBeNull();
+    expect(show("A\tMenu Arabic", html)).toBe("lost");
+  });
+
+  it("is not a problem when it has no hidden links", () => {
+    expect(show(`A ${E}/1`, `<p>A <a href="${E}/1">${E}/1</a></p>`)).toBeNull();
+    expect(show(`A ${E}/1`, `<p><a href="${E}/1">A</a> ${E}/1</p>`)).toBeNull();
+    expect(show("A Open", '<p>A <a href="#open">Open</a> <a href="javascript:open()">Open</a></p>')).toBeNull();
+  });
+
+  it("does not stop the page with a cell over very many rows", () => {
+    const html = `<table>${`<tr>${'<td rowspan="60000" colspan="1000"></td>'.repeat(3)}<td><a href="${E}">Open</a></td></tr>`.repeat(3000)}</table>`;
+    const start = performance.now();
+    expect(show("Open\n".repeat(3000), html)).toBe("lost");
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  it("shows the complete link of a short address", () => {
+    const html = `<table><tr><td>A</td><td><a href="${E}/menu/1234">example.com/menu/…</a></td></tr></table>`;
+    expect(show("A\texample.com/menu/…", html)).toBe(`A\t${E}/menu/1234`);
   });
 
   it("is read with the line ends and the quotes of the plain text", () => {
     expect(show('A\t"Open\r\nhere"\r\n\r\n', `<table><tr><td>A</td><td><a href=${E}/1>Open<br>here</a></td></tr></table>`)).toBe(
       `A\t"Open\r\nhere"\t${E}/1`,
     );
+  });
+});
+
+/** In the plain text of a web page, each line of a cell is a new row. */
+describe("a table of a web page", () => {
+  const icon = '<img src="icon.png" alt="">';
+  const toHtml = (cells: string[][]) =>
+    `<table>${cells.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("\n")}</table>`;
+
+  it.each([
+    ["a line end", "Table 2<br>Garden", "Table 2\nGarden"],
+    ["two paragraphs", "<p>Table 2</p><p>Garden</p>", "Table 2\n\nGarden"],
+    ["two parts", "<div>Table 2</div><div>Garden</div>", "Table 2\nGarden"],
+  ])("gives each name its own link, also with %s in a name", (_, name, text) => {
+    for (const word of ["", "Open"]) {
+      const html = toHtml([
+        ["Table 1", `<a href="${E}/1">${word || icon}</a>`],
+        [name, `<a href="${E}/2">${word || icon}</a>`],
+        ["Table 3", `<a href="${E}/3">${word || icon}</a>`],
+      ]);
+      const list = show(`Table 1\t${word}\n${text}\t${word}\nTable 3\t${word}`, html);
+      expect(read(list)).toEqual([`Table 1=${E}/1`, `Table 2 Garden=${E}/2`, `Table 3=${E}/3`]);
+    }
+  });
+
+  it("can have links only", () => {
+    const html = toHtml([[`<a href="${E}/1">${icon}</a>`], [`<a href="${E}/2">${icon}</a>`]]);
+    expect(show("\n", html)).toBe(`${E}/1\n${E}/2`);
+  });
+
+  it("keeps the text of the user when the rows agree", () => {
+    const html = toHtml([["Table  1", `<a href="${E}/1">Open</a>`]]);
+    expect(show("Table  1\tOpen", html)).toBe(`Table  1\tOpen\t${E}/1`);
   });
 });

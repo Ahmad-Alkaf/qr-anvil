@@ -134,6 +134,15 @@ export interface FakePage {
   storage: ReturnType<typeof memoryStorage>;
 }
 
+const open = new Set<() => Promise<void>>();
+
+/** Closes the pages of a test, before it removes `window`. The timers of an open
+ * page need it. */
+export async function closePages() {
+  for (const close of open) await close();
+  open.clear();
+}
+
 /**
  * Shows a component with the real React, on a page that has only the parts
  * that React needs. Use it for the work of a component, not for its look.
@@ -185,6 +194,7 @@ export async function openPage(
 
   const { createRoot } = await import("react-dom/client");
   const root = createRoot(container as unknown as HTMLElement);
+  open.add(() => act(async () => root.unmount()));
   const settle = () =>
     act(async () => {
       for (let round = 0; round < 5; round++) await new Promise((done) => setTimeout(done, 1));
