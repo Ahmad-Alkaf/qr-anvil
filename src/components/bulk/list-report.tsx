@@ -1,0 +1,235 @@
+import { CheckCircle2, TriangleAlert } from "lucide-react";
+import type { RefObject } from "react";
+import { MAX_ROWS, type ListChoices, type ReadList, type WrongRow } from "@/lib/bulk/list";
+import type { Separator } from "@/lib/bulk/table";
+import type { BulkText } from "@/lib/bulk/text";
+import { checkboxClass, inputClass, labelClass } from "./styles";
+
+interface ListReportProps {
+  text: BulkText;
+  list: ReadList;
+  choices: ListChoices;
+  onChoose: (choices: ListChoices) => void;
+  listRef: RefObject<HTMLTextAreaElement | null>;
+}
+
+/** The wrong rows that show at once. */
+const MAX_SHOWN = 20;
+
+/** What the page found in the list, and the choices that change it. */
+export function ListReport({ text, list, choices, onChoose, listRef }: ListReportProps) {
+  const t = text.report;
+  const { rows, wrongRows, totalCount } = list;
+  if (totalCount === 0 && !list.hasHeading) return null;
+
+  const choose = (changes: ListChoices) => onChoose({ ...choices, ...changes });
+  // The page left out a row, so the user must see it.
+  const isHeadingShown = list.hasHeading || choices.hasHeading !== undefined;
+  const headingChoice = (
+    <label className="flex cursor-pointer items-start gap-3 py-1 text-sm leading-6 text-gray-200">
+      <input
+        type="checkbox"
+        checked={list.hasHeading}
+        onChange={(event) => choose({ hasHeading: event.target.checked })}
+        className={checkboxClass}
+      />
+      <span className="min-w-0">
+        {t.hasHeading}
+        <bdi className="block truncate text-gray-400">{list.firstRow}</bdi>
+      </span>
+    </label>
+  );
+
+  return (
+    <div className="mt-5 space-y-4 border-t border-gray-800 pt-5">
+      <div aria-live="polite" className="space-y-1.5">
+        {rows.length > 0 && (
+          <p className="flex items-center gap-2 text-lg font-semibold text-white">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
+            {t.codes(rows.length)}
+          </p>
+        )}
+        {wrongRows.length > 0 && (
+          <p className="flex items-center gap-2 font-semibold text-amber-300">
+            <TriangleAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
+            {t.wrongRows(wrongRows.length)}
+          </p>
+        )}
+        {totalCount > MAX_ROWS && (
+          <p className="text-sm leading-6 text-amber-300">{t.tooManyRows(totalCount, MAX_ROWS)}</p>
+        )}
+        {list.sameNameCount > 0 && (
+          <p className="text-sm leading-6 text-amber-300">{t.sameName}</p>
+        )}
+      </div>
+
+      {wrongRows.length > 0 && (
+        <div>
+          <p className="text-sm leading-6 text-gray-300">{t.wrongRowsHelp}</p>
+          <ul className="mt-2 divide-y divide-gray-800 rounded-xl border border-gray-800">
+            {wrongRows.slice(0, MAX_SHOWN).map((row) => (
+              <li key={row.start}>
+                <button
+                  type="button"
+                  aria-label={`${t.row(row.number)}. ${getProblemText(text, row)} ${t.goToRow(row.number)}`}
+                  onClick={() => listRef.current && showRow(listRef.current, row)}
+                  className="block min-h-11 w-full px-4 py-2.5 text-start text-sm leading-6 hover:bg-gray-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-light"
+                >
+                  <span className="font-semibold text-white">{t.row(row.number)}</span>{" "}
+                  <span className="text-amber-300">{getProblemText(text, row)}</span>
+                  <bdi className="block truncate text-gray-400">{row.text}</bdi>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {wrongRows.length > MAX_SHOWN && (
+            <p className="mt-2 text-sm text-gray-400">{t.more(wrongRows.length - MAX_SHOWN)}</p>
+          )}
+        </div>
+      )}
+
+      {isHeadingShown && headingChoice}
+      {list.bareLinkCount > 0 && (
+        <label className="flex cursor-pointer items-start gap-3 py-1 text-sm leading-6 text-gray-200">
+          <input
+            type="checkbox"
+            checked={choices.addHttps ?? true}
+            onChange={(event) => choose({ addHttps: event.target.checked })}
+            className={checkboxClass}
+          />
+          {t.addHttps(list.bareLinkCount)}
+        </label>
+      )}
+
+      {rows.length + wrongRows.length > 0 && (
+        <details className="group rounded-xl border border-gray-800">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm font-medium text-gray-200 focus-visible:outline-2 focus-visible:outline-primary-light [&::-webkit-details-marker]:hidden">
+            {t.reading}
+            <span
+              aria-hidden="true"
+              className="text-xl leading-none text-primary transition-transform group-open:rotate-45"
+            >
+              +
+            </span>
+          </summary>
+          <div className="space-y-4 border-t border-gray-800 p-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label htmlFor="bulk-separator" className={labelClass}>
+                  {t.separator}
+                </label>
+                <select
+                  id="bulk-separator"
+                  value={list.separator}
+                  // Another separator gives other columns.
+                  onChange={(event) =>
+                    onChoose({
+                      addHttps: choices.addHttps,
+                      separator: event.target.value as Separator,
+                    })
+                  }
+                  className={inputClass}
+                >
+                  {(Object.keys(t.separators) as Separator[]).map((separator) => (
+                    <option key={separator} value={separator}>
+                      {t.separators[separator]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {list.columns.length > 1 && (
+                <>
+                  <ColumnSelect
+                    id="bulk-name-column"
+                    label={t.nameColumn}
+                    text={text}
+                    columns={list.columns}
+                    value={list.nameColumn}
+                    canBeEmpty
+                    onChange={(nameColumn) => choose({ nameColumn })}
+                  />
+                  <ColumnSelect
+                    id="bulk-content-column"
+                    label={t.contentColumn}
+                    text={text}
+                    columns={list.columns}
+                    value={list.contentColumn}
+                    onChange={(contentColumn) =>
+                      choose({
+                        contentColumn,
+                        // The two columns change places.
+                        nameColumn:
+                          contentColumn === list.nameColumn ? list.contentColumn : choices.nameColumn,
+                      })
+                    }
+                  />
+                </>
+              )}
+            </div>
+            {!isHeadingShown && headingChoice}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+interface ColumnSelectProps {
+  id: string;
+  label: string;
+  text: BulkText;
+  columns: string[];
+  value: number;
+  canBeEmpty?: boolean;
+  onChange: (column: number) => void;
+}
+
+function ColumnSelect({ id, label, text, columns, value, canBeEmpty, onChange }: ColumnSelectProps) {
+  const t = text.report;
+  return (
+    <div>
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className={inputClass}
+      >
+        {canBeEmpty && <option value={-1}>{t.noColumn}</option>}
+        {columns.map((example, index) => (
+          <option key={index} value={index}>
+            {t.column(index + 1, shorten(example))}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function shorten(text: string): string {
+  const letters = Array.from(text.replace(/\s+/g, " "));
+  return letters.length > 24 ? `${letters.slice(0, 24).join("")}…` : letters.join("");
+}
+
+function getProblemText({ report }: BulkText, { problem, sameAs }: WrongRow): string {
+  return problem === "repeated" ? report.repeated(sameAs ?? 0) : report.problem[problem];
+}
+
+/** Selects the row in the text field, and scrolls to it. */
+function showRow(field: HTMLTextAreaElement, { start, end }: WrongRow) {
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(start, end);
+  // A text field cannot tell the place of a letter, and a long row has more
+  // than one line. A copy with only the text before the row has that height.
+  const copy = field.cloneNode() as HTMLTextAreaElement;
+  copy.removeAttribute("id");
+  copy.setAttribute("aria-hidden", "true");
+  copy.style.cssText = `position:absolute;visibility:hidden;min-height:0;height:0;width:${field.offsetWidth}px`;
+  copy.value = field.value.slice(0, start);
+  field.after(copy);
+  field.scrollTop = Math.max(0, copy.scrollHeight - field.clientHeight / 2);
+  copy.remove();
+  field.scrollIntoView({ block: "center" });
+}

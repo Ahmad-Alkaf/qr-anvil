@@ -1,0 +1,243 @@
+import { TRACKED_CODES_PER_HOUR } from "@/lib/constants";
+import { BULK_PATH } from "./paths";
+import type { BulkText } from "./text";
+
+const format = new Intl.NumberFormat("en");
+
+/** "1 code", "25 codes". */
+function count(value: number, one: string, more = `${one}s`): string {
+  return `${format.format(value)} ${value === 1 ? one : more}`;
+}
+
+export const EN_TEXT: BulkText = {
+  isRtl: false,
+  path: BULK_PATH,
+  signInPath: "/sign-in",
+  codesPath: "/dashboard/qr-codes",
+
+  list: {
+    label: "Your list",
+    help: "One row for each code: the name, then the link or the text. You can copy the cells from Excel or Google Sheets.",
+    placeholder:
+      "Table 1, https://example.com/menu?table=1\nTable 2, https://example.com/menu?table=2\nPrinter, SN-00123",
+    openFile: "Open a CSV file",
+    dropHere: "Drop the file here",
+    numbered: "Make a numbered list",
+    example: "Try an example",
+    exampleRows: Array.from(
+      { length: 12 },
+      (_, index) => `Table ${index + 1}, https://example.com/menu?table=${index + 1}`,
+    ).join("\n"),
+    clear: "Clear",
+    undo: "Undo",
+    replaced: "Your list was replaced.",
+    fileOpened: (name) => `${name} is open.`,
+    fileGuess:
+      "This file does not say which letters it uses. Check the names below. If a letter is wrong, save the file as “CSV UTF-8” and open it again.",
+    fileProblem: {
+      "too-large": "This file is larger than 1 MB. Open a smaller file.",
+      spreadsheet:
+        "This is a spreadsheet file. Open it, copy the cells, and paste them here. Or save it as “CSV UTF-8”.",
+      "not-text": "This is not a text file. Open a CSV file, or paste the list.",
+      unreadable: "The file does not open. Choose it again, or paste the list.",
+    },
+  },
+
+  numbered: {
+    title: "Numbered list, for example for tables or rooms",
+    name: "Name",
+    nameDefault: "Table",
+    link: "Link",
+    linkPlaceholder: "https://example.com/menu?table={n}",
+    linkHelp: "Write {n} where the number goes. Without it, all codes open the same page.",
+    from: "From",
+    to: "To",
+    wrongRange: "Give two numbers, the smaller one first, for at most 500 rows.",
+    add: (value) => `Add ${count(value, "row")}`,
+    firstRow: "First row:",
+    defaults: { from: 1, to: 25 },
+  },
+
+  report: {
+    codes: (value) => (value === 1 ? "1 code is ready" : `${format.format(value)} codes are ready`),
+    wrongRows: (value) =>
+      value === 1 ? "1 row has no code" : `${format.format(value)} rows have no code`,
+    wrongRowsHelp: "Correct these rows in the list, or leave them out. The other rows work.",
+    row: (number) => `Row ${number}`,
+    goToRow: (number) => `Go to row ${number} in the list`,
+    problem: {
+      "no-content": "It has a name, but no link or text.",
+      "not-a-link": "This is not a complete link.",
+      "space-in-link": "The link has a space in it.",
+      "too-long": "This is too long for one QR code.",
+    },
+    repeated: (firstRow) =>
+      `The same as row ${firstRow}. For more labels of one code, use “Copies of each label”.`,
+    more: (value) => `And ${count(value, "more row")}.`,
+    tooManyRows: (total, max) =>
+      `The list has ${format.format(total)} rows. One list can have ${max}, so only the first ${max} rows are used.`,
+    sameName: "Some rows have the same name and different content. Check that this is correct.",
+    addHttps: (value) =>
+      value === 1
+        ? "Open 1 row without “https://” as a link"
+        : `Open ${format.format(value)} rows without “https://” as links`,
+    hasHeading: "The first row is a heading",
+    reading: "How the list is read",
+    separator: "Between the columns",
+    separators: {
+      tab: "Tab (from a spreadsheet)",
+      semicolon: "Semicolon ;",
+      comma: "Comma ,",
+      "arabic-comma": "Arabic comma ،",
+      none: "Nothing: each row is one text",
+    },
+    nameColumn: "Name",
+    contentColumn: "Link or text",
+    noColumn: "No name",
+    column: (number, example) => `Column ${number}${example ? `: ${example}` : ""}`,
+  },
+
+  rows: {
+    title: "What each code opens",
+    noName: "No name",
+    showAll: (value) => `Show all ${format.format(value)}`,
+    showLess: "Show less",
+    ready: "Tracked",
+    waiting: "Not yet",
+    refused: "Not accepted",
+    normal: "Direct",
+  },
+
+  mode: {
+    legend: "Type of the codes",
+    normal: "Direct codes",
+    normalHelp: "They open your links directly. You need no account.",
+    editable: "Tracked codes",
+    editableHelp: "Change a link after you print, and see the scans. With a free account.",
+  },
+
+  editable: {
+    checking: "Checking your account…",
+    signIn: "Sign in to continue",
+    signInHelp: "It is free. Your list comes back after you sign in.",
+    loadFailed: "We cannot read your account now. Check your connection, and try again in one minute.",
+    tryAgain: "Try again",
+    possible: (possible, waiting) =>
+      possible === waiting
+        ? waiting === 1
+          ? "The link can become a Tracked code now."
+          : `All ${format.format(waiting)} links can become Tracked codes now.`
+        : `${format.format(possible)} of the ${format.format(waiting)} links can become Tracked codes now.`,
+    limit: `An account can make ${TRACKED_CODES_PER_HOUR} new Tracked codes in one hour. Come back for the other rows: the rows that are done keep their codes.`,
+    limitReached: `You have used the ${TRACKED_CODES_PER_HOUR} new Tracked codes for this hour. This page checks again each minute. You can also come back later with the same list: the rows that are done keep their codes.`,
+    alreadyReady: (value) =>
+      value === 1
+        ? "1 row is a Tracked code of your account. It keeps its code."
+        : `${format.format(value)} rows are Tracked codes of your account. They keep their codes.`,
+    normalRows: (value) =>
+      value === 1
+        ? "1 row has no link that can change. It stays a Direct code."
+        : `${format.format(value)} rows have no link that can change. They stay Direct codes.`,
+    noLinks: "This list has no link that can become a Tracked code.",
+    create: (value) => `Make ${count(value, "Tracked code")}`,
+    creating: (done, total) => `Making the codes: ${done} of ${total}`,
+    allReady: "All links are Tracked codes now. Download the labels below.",
+    doneRows: "Rows that are done:",
+    waitingRows: "Rows that are not done:",
+    refusedRows: "Rows that were not accepted:",
+    refusedHelp: "Check the links of these rows.",
+    stop: {
+      offline:
+        "The connection stopped. Try again: the rows that are done keep their codes, and no code is made two times.",
+      "signed-out": "You are signed out. Sign in again to make the other codes.",
+      busy: "That was too fast for our server. Wait one minute, and try again: the rows that are done keep their codes.",
+      server:
+        "Something went wrong on our side. Try again: the rows that are done keep their codes, and no code is made two times.",
+    },
+    filesHaveOnly: (ready, waiting) =>
+      `The files have ${count(ready, "code")}. ${count(waiting, "row is", "rows are")} not in them, because the Tracked code is not made yet.`,
+    filesNeedCodes: "Make the Tracked codes first. Then you can download them.",
+    openCodes: "Open your QR codes",
+    changeLater: "You can change each link there at any time.",
+  },
+
+  design: {
+    title: "Color and logo",
+    color: "Color of the codes",
+    colorCode: "Color code",
+    colorProblem: {
+      "low-contrast": "This color is too light on white paper. Some phones will not read the codes.",
+      inverted: "This color is too light on white paper. Some phones will not read the codes.",
+    },
+    logo: "Logo in the center",
+    addLogo: "Add your logo",
+    logoHelp: "PNG, JPG, or WebP, up to 5 MB",
+    changeLogo: "Change",
+    removeLogo: "Remove the logo",
+    preparingLogo: "Preparing the logo…",
+    logoProblem: {
+      type: "Choose a PNG, JPG, or WebP picture.",
+      size: "This picture is larger than 5 MB. Choose a smaller one.",
+      unreadable: "This picture does not open. Choose another one.",
+      "too-detailed": "This picture has too many details. Choose a simpler one.",
+    },
+  },
+
+  sheet: {
+    title: "Label sheet",
+    paper: "Paper",
+    a4: "A4",
+    letter: "Letter",
+    layout: "Labels on a page",
+    plainGroup: "Normal paper, with lines to cut",
+    stickerGroup: "Sticker sheets",
+    layoutOption: ({ width, height, paper, stickers }, value) => {
+      const size =
+        paper === "letter"
+          ? `${toInches(width)} × ${toInches(height)} in`
+          : `${toMillimeters(width)} × ${toMillimeters(height)} mm`;
+      return `${count(value, "label")}, ${size}${stickers ? ` (same size as ${stickers})` : ""}`;
+    },
+    copies: "Copies of each label",
+    names: "Show the name on the label",
+    preview: "The label sheet",
+    previewExample: "Example. Your labels show here.",
+    page: (page, value) => `Page ${page} of ${value}`,
+    previousPage: "Previous page",
+    nextPage: "Next page",
+    tooSmall:
+      "Some codes are very small on this label, and a phone can miss them. Choose larger labels, or Tracked codes: their links are short.",
+    stickerHelp:
+      "Print one page on normal paper first, and hold it against your sticker sheet to check the position.",
+  },
+
+  files: {
+    title: "Download",
+    sheet: "Label sheet (PDF)",
+    sheetDetail: (labels, pages) => `${count(labels, "label")} on ${count(pages, "page")}`,
+    zip: "All pictures (ZIP)",
+    zipDetail: (value) => `${count(value, "file")} with your names, and a list`,
+    format: "Pictures as",
+    formats: { png: "PNG", svg: "SVG" },
+    working: (done, total) => `Code ${done} of ${total}`,
+    empty: "Add your list first.",
+    sheetDone:
+      "The download started. Print at “Actual size” or 100 %, and scan one code before you print all pages.",
+    zipDone: "The download started. Scan one code before you print all of them.",
+    failed: "The file was not made. Try again. On a phone, fewer rows or a smaller logo can help.",
+    tooManyLabels: (max) =>
+      `One file can have ${format.format(max)} labels. Use fewer copies, or print the file again.`,
+    sheetName: "qr-code-labels",
+    zipName: "qr-codes",
+    headings: { file: "File", name: "Name", content: "Content", shortLink: "Short link" },
+  },
+};
+
+function toMillimeters(value: number): string {
+  return format.format(Math.round(value));
+}
+
+/** Label sizes have parts such as 2 5/8 inches. */
+function toInches(value: number): string {
+  return new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(value / 25.4);
+}

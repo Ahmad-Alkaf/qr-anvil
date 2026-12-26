@@ -1,0 +1,314 @@
+import { Link2, PencilLine } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useAccount } from "@/components/ar/use-account";
+import { getLevel } from "@/lib/bulk/code-files";
+import { getMaxBytes, getSquareCount, isWideEnough } from "@/lib/bulk/code-size";
+import type { CodeDesign } from "@/lib/bulk/draw-code";
+import type { BulkWork } from "@/lib/bulk/draft";
+import type { CodeEntry } from "@/lib/bulk/labels";
+import { readList, type ListRow } from "@/lib/bulk/list";
+import {
+  DEFAULT_SHEET_ID,
+  getLabelParts,
+  getPageCount,
+  getSheet,
+  getSheetForPaper,
+  type Paper,
+} from "@/lib/bulk/sheet";
+import type { BulkText } from "@/lib/bulk/text";
+import { cn } from "@/lib/utils";
+import { CodeRows, type RowState } from "./code-rows";
+import { DesignFields, useListLogo } from "./design-fields";
+import { EditablePanel } from "./editable-panel";
+import { FilesPanel } from "./files-panel";
+import { ListInput } from "./list-input";
+import { ListReport } from "./list-report";
+import { SheetFields } from "./sheet-fields";
+import { SheetPreview } from "./sheet-preview";
+import { cardClass } from "./styles";
+import { MODE_ID, useBulkWork } from "./use-bulk-work";
+import { useEditableCodes } from "./use-editable-codes";
+import { useFiles, type FileKind } from "./use-files";
+
+/** More labels in one file need too much memory on a phone. */
+const MAX_LABELS = 3000;
+
+const NO_ROWS: readonly ListRow[] = [];
+
+const toNormalEntry = (row: ListRow): CodeEntry => ({ row, data: row.content, shortLink: null });
+
+/** Paper of the size "Letter" is usual in North America. */
+const getUsualPaper = (): Paper => (/-(?:US|CA|MX)$/i.test(navigator.language) ? "letter" : "a4");
+const subscribeToNothing = () => () => {};
+
+/** Makes one named code for each row of a list, on label sheets and as files. */
+export function BulkTool({ text }: { text: BulkText }) {
+  const account = useAccount();
+  const listRef = useRef<HTMLTextAreaElement>(null);
+  const { work, change, isBack } = useBulkWork(account, listRef);
+  const files = useFiles(text);
+  const { forgetResult } = files;
+
+  const design = useMemo<CodeDesign>(
+    () => ({ color: work.color, logo: work.logo }),
+    [work.color, work.logo],
+  );
+  const level = getLevel(design);
+  const listText = useDeferredValue(work.text);
+  const list = useMemo(
+    () => readList(listText, work.choices, getMaxBytes(level)),
+    [listText, work.choices, level],
+  );
+  const rows = list.rows.length > 0 ? list.rows : NO_ROWS;
+
+  // The rows are above the step, so they must be on the page first.
+  const canScroll = isBack && rows.length > 0;
+  useEffect(() => {
+    if (canScroll) document.getElementById(MODE_ID)?.scrollIntoView({ block: "start" });
+  }, [canScroll]);
+
+  const codes = useEditableCodes(account, work.isEditable, rows);
+  const isSignedIn = account.state === "signed-in";
+  const editableEntries = isSignedIn && codes.isLoaded ? codes.entries : [];
+  const normalEntries = useMemo(() => rows.map(toNormalEntry), [rows]);
+  const entries = work.isEditable ? editableEntries : normalEntries;
+
+  const example = useMemo(
+    () => readList(text.list.exampleRows).rows.map(toNormalEntry),
+    [text.list.exampleRows],
+  );
+  // Before the short links are made, the preview shows the codes of the links.
+  const shownEntries = useStableEntries(
+    entries.length > 0 ? entries : rows.length > 0 ? normalEntries : example,
+  );
+
+  const paper = useSyncExternalStore(subscribeToNothing, getUsualPaper, () => "a4" as const);
+  const sheet = work.sheetId
+    ? getSheet(work.sheetId)
+    : getSheetForPaper(getSheet(DEFAULT_SHEET_ID), paper);
+  const codeWidth = getLabelParts(sheet, work.hasNames, text.isRtl).code.width;
+  const hasSmallCode = entries.some(({ data }) => {
+    const count = getSquareCount(data, level);
+    return count !== null && !isWideEnough(count, codeWidth);
+  });
+  const labelCount = entries.length * work.copies;
+
+  const update = (changes: Partial<BulkWork>) => {
+    forgetResult();
+    change(changes);
+  };
+  const logoFile = useListLogo((logo) => update({ logo }));
+
+  const createEditable = async () => {
+    forgetResult();
+    await codes.create(design);
+  };
+
+  const download = (kind: FileKind) => {
+    if (codes.run || logoFile.isPreparing) return;
+    if (kind === "zip") void files.makePictures(entries, design, work.format);
+    else {
+      void files.makeSheet(entries, design, {
+        sheet,
+        hasNames: work.hasNames,
+        copies: work.copies,
+      });
+    }
+  };
+
+  const getRowState = (row: ListRow): RowState => {
+    const has = (group: readonly ListRow[]) => group.includes(row);
+    if (has(codes.normal)) return "normal";
+    if (has(codes.ready)) return "ready";
+    return has(codes.refused) ? "refused" : "waiting";
+  };
+
+  const missing = codes.open.length + codes.refused.length;
+  const isIncomplete = work.isEditable && entries.length > 0 && missing > 0;
+  const hasTooManyLabels = labelCount > MAX_LABELS;
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="min-w-0 space-y-5">
+        <Step number={1} title={text.list.label}>
+          <ListInput
+            text={text}
+            listRef={listRef}
+            value={work.text}
+            separator={list.separator}
+            onChange={(value, isNewList) =>
+              update({ text: value, ...(isNewList && { choices: {} }) })
+            }
+          />
+          <ListReport
+            text={text}
+            list={list}
+            choices={work.choices}
+            onChoose={(choices) => update({ choices })}
+            listRef={listRef}
+          />
+          <CodeRows
+            text={text}
+            rows={rows}
+            getState={work.isEditable && isSignedIn && codes.isLoaded ? getRowState : null}
+          />
+        </Step>
+
+        <Step number={2} title={text.mode.legend} id={MODE_ID}>
+          <ModeTiles
+            text={text}
+            isEditable={work.isEditable}
+            onChange={(isEditable) => update({ isEditable })}
+          />
+          {work.isEditable && (
+            <EditablePanel
+              text={text}
+              account={account}
+              rows={rows}
+              codes={codes}
+              canCreate={!logoFile.isPreparing}
+              onCreate={() => void createEditable()}
+            />
+          )}
+        </Step>
+
+        <Step number={3} title={text.sheet.title}>
+          <SheetFields
+            text={text}
+            sheet={sheet}
+            copies={work.copies}
+            hasNames={work.hasNames}
+            hasSmallCode={hasSmallCode}
+            onChange={update}
+          />
+          <div className="mt-4">
+            <DesignFields
+              text={text}
+              color={work.color}
+              logo={work.logo}
+              logoFile={logoFile}
+              onColorChange={(color) => update({ color })}
+            />
+          </div>
+        </Step>
+      </div>
+
+      <div className="min-w-0 lg:sticky lg:top-20">
+        <Step number={4} title={text.files.title}>
+          <div className="mx-auto max-w-72 lg:max-w-60 xl:max-w-64">
+            <SheetPreview
+              text={text}
+              entries={shownEntries}
+              isExample={rows.length === 0}
+              design={design}
+              level={level}
+              sheet={sheet}
+              hasNames={work.hasNames}
+              copies={work.copies}
+            />
+          </div>
+          <FilesPanel
+            text={text}
+            files={files}
+            codeCount={entries.length}
+            labelCount={labelCount}
+            pageCount={getPageCount(sheet, labelCount)}
+            format={work.format}
+            problem={{
+              all:
+                rows.length === 0
+                  ? text.files.empty
+                  : entries.length === 0
+                    ? text.editable.filesNeedCodes
+                    : undefined,
+              sheet: hasTooManyLabels ? text.files.tooManyLabels(MAX_LABELS) : undefined,
+            }}
+            isWaiting={logoFile.isPreparing || codes.run !== null}
+            onFormatChange={(format) => update({ format })}
+            onDownload={download}
+          />
+          {isIncomplete && (
+            <p className="mt-3 text-sm leading-6 text-amber-300">
+              {text.editable.filesHaveOnly(entries.length, missing)}
+            </p>
+          )}
+        </Step>
+      </div>
+    </div>
+  );
+}
+
+/** The same array while the codes are the same: the preview draws only after
+ * a real change. */
+function useStableEntries(entries: readonly CodeEntry[]): readonly CodeEntry[] {
+  const key = entries.map(({ row, data }) => `${row.key} ${data}`).join("\n");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the key has all of the entries
+  return useMemo(() => entries, [key]);
+}
+
+interface StepProps {
+  number: number;
+  title: string;
+  id?: string;
+  children: ReactNode;
+}
+
+function Step({ number, title, id, children }: StepProps) {
+  return (
+    <section id={id} aria-labelledby={`bulk-step-${number}`} className={cn(cardClass, "scroll-mt-20")}>
+      <h2
+        id={`bulk-step-${number}`}
+        className="mb-4 flex items-center gap-3 text-lg font-semibold text-white"
+      >
+        <span
+          aria-hidden="true"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-base"
+        >
+          {number}
+        </span>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+interface ModeTilesProps {
+  text: BulkText;
+  isEditable: boolean;
+  onChange: (isEditable: boolean) => void;
+}
+
+function ModeTiles({ text, isEditable, onChange }: ModeTilesProps) {
+  const t = text.mode;
+  const options = [
+    { value: false, label: t.normal, help: t.normalHelp, icon: Link2 },
+    { value: true, label: t.editable, help: t.editableHelp, icon: PencilLine },
+  ];
+  return (
+    <fieldset>
+      <legend className="sr-only">{t.legend}</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {options.map(({ value, label, help, icon: Icon }) => (
+          <label
+            key={label}
+            className="relative flex cursor-pointer gap-3 rounded-xl border-2 border-gray-700 px-4 py-3 text-sm text-gray-300 transition-colors hover:border-gray-500 has-[:checked]:border-primary-light has-[:checked]:bg-primary/10 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary-light"
+          >
+            <input
+              type="radio"
+              name="bulk-mode"
+              checked={isEditable === value}
+              onChange={() => onChange(value)}
+              className="absolute inset-0 cursor-pointer appearance-none rounded-xl outline-none"
+            />
+            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            <span>
+              <span className="block text-base font-medium text-white">{label}</span>
+              <span className="mt-0.5 block leading-6">{help}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
