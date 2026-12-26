@@ -1,13 +1,15 @@
 import { CheckCircle2, TriangleAlert } from "lucide-react";
-import type { RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import {
   countContents,
+  getReadableContent,
   MAX_ROWS,
   type ListChoices,
   type ReadList,
   type RowPlace,
   type WrongRow,
 } from "@/lib/bulk/list";
+import { keepNumberOrder } from "@/lib/bulk/name-text";
 import type { Separator } from "@/lib/bulk/table";
 import type { BulkText } from "@/lib/bulk/text";
 import { cn } from "@/lib/utils";
@@ -28,6 +30,7 @@ const MAX_SHOWN = 20;
 /** What the page found in the list, and the choices that change it. */
 export function ListReport({ text, list, choices, onChoose, listRef }: ListReportProps) {
   const t = text.report;
+  const resultRef = useRef<HTMLDivElement>(null);
   const { rows, wrongRows, joinedRows, question, totalCount } = list;
   if (totalCount === 0 && !list.hasHeading) return null;
 
@@ -47,10 +50,60 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
       />
       <span className="min-w-0">
         {t.hasHeading}
-        <bdi className="block truncate text-gray-400">{list.firstRow}</bdi>
+        <RowCells cells={list.firstRow} />
       </span>
     </label>
   );
+
+  // The user must see the columns of a list that has more than two.
+  const areColumnsShown = list.columns.length > 2 && !isAsking;
+  const [example] = rows;
+  const columnChoice = list.columns.length > 1 && rows.length + wrongRows.length > 0 && (
+    <>
+      <ColumnSelect
+        id="bulk-name-column"
+        label={areColumnsShown ? t.nameOnLabel : t.nameColumn}
+        text={text}
+        columns={list.columns}
+        value={list.nameColumn}
+        canBeEmpty
+        onChange={(nameColumn) => choose({ nameColumn })}
+      >
+        {areColumnsShown && example && (
+          <>
+            {t.row(example.number)}: <bdi className="text-white">{keepNumberOrder(example.name) || t.noColumn}</bdi>
+          </>
+        )}
+      </ColumnSelect>
+      <ColumnSelect
+        id="bulk-content-column"
+        label={
+          !areColumnsShown ? t.contentColumn : example && !example.isLink ? t.codeShows : t.codeOpens
+        }
+        text={text}
+        columns={list.columns}
+        value={list.contentColumn}
+        onChange={(contentColumn) =>
+          choose({
+            contentColumn,
+            // The two columns change places.
+            nameColumn:
+              contentColumn === list.nameColumn ? list.contentColumn : choices.nameColumn,
+          })
+        }
+      >
+        {areColumnsShown && example && (
+          <>
+            {t.row(example.number)}:{" "}
+            <bdi dir={example.isLink ? "ltr" : "auto"} className="text-white">
+              {shorten(getReadableContent(example), 80)}
+            </bdi>
+          </>
+        )}
+      </ColumnSelect>
+    </>
+  );
+  const ResultIcon = list.sameText === null ? CheckCircle2 : TriangleAlert;
 
   return (
     <div className="mt-5 space-y-4 border-t border-gray-800 pt-5">
@@ -61,12 +114,23 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
           onAnswer={(answer) => choose({ answer })}
         />
       )}
-      <div aria-live="polite" className="space-y-1.5">
+      <div ref={resultRef} tabIndex={-1} aria-live="polite" className="space-y-1.5 outline-none">
         {isAsking && <p className="sr-only">{text.files.needAnswer}</p>}
         {rows.length > 0 && !isAsking && (
           <p className="flex items-center gap-2 text-lg font-semibold text-white">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
+            <ResultIcon
+              className={cn(
+                "h-5 w-5 shrink-0",
+                list.sameText === null ? "text-emerald-400" : "text-amber-300",
+              )}
+              aria-hidden="true"
+            />
             {t.codes(countContents(rows))}
+          </p>
+        )}
+        {list.sameText !== null && !isAsking && (
+          <p className="text-sm leading-6 text-amber-300 wrap-anywhere">
+            {t.sameText(shorten(list.sameText))}
           </p>
         )}
         {wrongRows.length > 0 && !isAsking && (
@@ -83,6 +147,12 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
         )}
       </div>
 
+      {areColumnsShown && columnChoice && (
+        <div className="grid gap-4 rounded-xl border border-gray-700 p-4 sm:grid-cols-2">
+          {columnChoice}
+        </div>
+      )}
+
       {joinedRows.slice(0, MAX_SHOWN).map((row) => (
         <RowButton key={row.start} text={text} row={row} listRef={listRef} isAlone>
           {t.joinedRows(row.lineCount)}
@@ -91,11 +161,11 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
 
       {wrongRows.length > 0 && !isAsking && (
         <div>
-          <p className="text-sm leading-6 text-gray-300">{t.wrongRowsHelp}</p>
+          <p className="text-sm leading-6 text-gray-300">{t.wrongRowsHelp(wrongRows.length)}</p>
           <ul className="mt-2 divide-y divide-gray-800 rounded-xl border border-gray-800">
             {wrongRows.slice(0, MAX_SHOWN).map((row) => (
               <li key={row.start}>
-                <RowButton text={text} row={row} listRef={listRef} rowText={row.text}>
+                <RowButton text={text} row={row} listRef={listRef} cells={row.cells}>
                   {getProblemText(text, row)}
                 </RowButton>
               </li>
@@ -108,7 +178,11 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               <button
                 type="button"
-                onClick={() => choose({ texts: [...(choices.texts ?? []), ...texts] })}
+                onClick={() => {
+                  // This button goes away.
+                  resultRef.current?.focus();
+                  choose({ texts: [...(choices.texts ?? []), ...texts] });
+                }}
                 className={secondaryButtonClass}
               >
                 {t.acceptTexts(texts.length)}
@@ -168,34 +242,7 @@ export function ListReport({ text, list, choices, onChoose, listRef }: ListRepor
                   ))}
                 </select>
               </div>
-              {list.columns.length > 1 && (
-                <>
-                  <ColumnSelect
-                    id="bulk-name-column"
-                    label={t.nameColumn}
-                    text={text}
-                    columns={list.columns}
-                    value={list.nameColumn}
-                    canBeEmpty
-                    onChange={(nameColumn) => choose({ nameColumn })}
-                  />
-                  <ColumnSelect
-                    id="bulk-content-column"
-                    label={t.contentColumn}
-                    text={text}
-                    columns={list.columns}
-                    value={list.contentColumn}
-                    onChange={(contentColumn) =>
-                      choose({
-                        contentColumn,
-                        // The two columns change places.
-                        nameColumn:
-                          contentColumn === list.nameColumn ? list.contentColumn : choices.nameColumn,
-                      })
-                    }
-                  />
-                </>
-              )}
+              {!areColumnsShown && columnChoice}
             </div>
             {!isHeadingShown && headingChoice}
           </div>
@@ -210,14 +257,14 @@ interface RowButtonProps {
   row: RowPlace;
   listRef: RefObject<HTMLTextAreaElement | null>;
   /** What the user wrote. */
-  rowText?: string;
+  cells?: string[];
   /** False in a list with a border. */
   isAlone?: boolean;
   children: string;
 }
 
 /** A message about one row. A tap shows the row in the text field. */
-function RowButton({ text, row, listRef, rowText, isAlone, children }: RowButtonProps) {
+function RowButton({ text, row, listRef, cells, isAlone, children }: RowButtonProps) {
   const t = text.report;
   return (
     <button
@@ -231,8 +278,22 @@ function RowButton({ text, row, listRef, rowText, isAlone, children }: RowButton
     >
       <span className="font-semibold text-white">{t.row(row.number)}</span>{" "}
       <span className="text-amber-300">{children}</span>
-      {rowText !== undefined && <bdi className="block truncate text-gray-400">{rowText}</bdi>}
+      {cells && <RowCells cells={cells} />}
     </button>
+  );
+}
+
+/** Each cell has its own direction, so an Arabic page shows the start of a link. */
+function RowCells({ cells }: { cells: string[] }) {
+  return (
+    <span className="block text-gray-400 wrap-anywhere">
+      {cells.map((cell, index) => (
+        <span key={index}>
+          {index > 0 && " · "}
+          <bdi>{cell}</bdi>
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -244,12 +305,14 @@ interface ColumnSelectProps {
   value: number;
   canBeEmpty?: boolean;
   onChange: (column: number) => void;
+  /** What one row has in the column. */
+  children?: ReactNode;
 }
 
-function ColumnSelect({ id, label, text, columns, value, canBeEmpty, onChange }: ColumnSelectProps) {
+function ColumnSelect({ id, label, text, columns, value, canBeEmpty, onChange, children }: ColumnSelectProps) {
   const t = text.report;
   return (
-    <div>
+    <div className="min-w-0">
       <label htmlFor={id} className={labelClass}>
         {label}
       </label>
@@ -266,13 +329,16 @@ function ColumnSelect({ id, label, text, columns, value, canBeEmpty, onChange }:
           </option>
         ))}
       </select>
+      {children && (
+        <p className="mt-1.5 text-sm leading-6 text-gray-400 wrap-anywhere">{children}</p>
+      )}
     </div>
   );
 }
 
-function shorten(text: string): string {
+function shorten(text: string, length = 24): string {
   const letters = Array.from(text.replace(/\s+/g, " "));
-  return letters.length > 24 ? `${letters.slice(0, 24).join("")}…` : letters.join("");
+  return letters.length > length ? `${letters.slice(0, length).join("")}…` : letters.join("");
 }
 
 function getProblemText({ report }: BulkText, { problem, sameAs }: WrongRow): string {

@@ -98,7 +98,9 @@ class FakeNode {
 
   addEventListener() {}
   removeEventListener() {}
-  focus() {}
+  focus() {
+    (globalThis.document as { activeElement: unknown }).activeElement = this;
+  }
   click() {}
   setSelectionRange() {}
 

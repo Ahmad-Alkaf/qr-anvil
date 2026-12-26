@@ -22,8 +22,8 @@ describe("readList", () => {
   });
 
   it("keeps an Arabic comma that is a part of a text", () => {
-    const text = "Name,Content\nطابعة 1,رقم 23، الدور 3\nطابعة 2,https://example.com/2";
-    expect(read(text)).toEqual(["طابعة 1=رقم 23، الدور 3", "طابعة 2=https://example.com/2"]);
+    const text = "Name,Content\nطابعة 1,رقم 23، الدور 3\nطابعة 2,رقم 24";
+    expect(read(text)).toEqual(["طابعة 1=رقم 23، الدور 3", "طابعة 2=رقم 24"]);
     // One row that a person typed with another mark.
     expect(read("طاولة 1, https://example.com/1\nطاولة 2, https://example.com/2\nطاولة 3، https://example.com/3")).toEqual(
       [1, 2, 3].map((number) => `طاولة ${number}=https://example.com/${number}`),
@@ -68,6 +68,11 @@ describe("readList", () => {
     ]);
   });
 
+  it("shows the start of a long wrong link", () => {
+    const { wrongRows } = readList(`Table 1\thttps://example.com/1\nTable 2\thtps://example.com/${"a/".repeat(60)}`);
+    expect(wrongRows[0].cells).toEqual(["Table 2", `htps://example.com/${"a/".repeat(60)}`.slice(0, 80) + "…"]);
+  });
+
   it("tells the place of a wrong row in the text", () => {
     const text = "A,https://example.com/1\r\nB,https://\r\nC,https://example.com/3";
     const [{ start, end }] = readList(text).wrongRows;
@@ -89,12 +94,14 @@ describe("readList", () => {
     const { hasHeading, wrongRows } = readList("A,https://\nB,https://example.com/2");
     expect(hasHeading).toBe(false);
     expect(wrongRows).toHaveLength(1);
-    expect(readList("Room 1,Ahmad\nRoom 2,Sara").hasHeading).toBe(false);
+    expect(readList("Room 1,Ali\nRoom 2,Sara").hasHeading).toBe(false);
     // A row with a text above rows with links.
-    expect(readList("Printer,SN-1\nTable 1,https://example.com/1").rows).toHaveLength(2);
+    expect(getProblems("Printer,SN-1\nTable 1,https://example.com/1")).toEqual(["1: text"]);
     // The page shows the choice when the first row has only titles.
     expect(readList("Device,Tag\nPrinter,A-1\nScanner,A-2").mayHaveHeading).toBe(true);
+    expect(readList("Item\tManual\nPump 1\tOpen\nPump 2\tOpen").mayHaveHeading).toBe(true);
     expect(readList("Cup,Red\nBox,Blue\nPen,Green").mayHaveHeading).toBe(false);
+    expect(readList("Cup,Open\nBox,Open\nPen,Open").mayHaveHeading).toBe(false);
   });
 
   it("finds the columns, and takes the ones that the user chooses", () => {
@@ -113,7 +120,7 @@ describe("readList", () => {
   it("reads a name and a text without a link", () => {
     expect(read("Printer\tSN-001\nScanner\tSN-002")).toEqual(["Printer=SN-001", "Scanner=SN-002"]);
     // One row with another number of commas: these are texts with commas.
-    expect(read("Ahmad, Sara\nOmar")).toEqual(["=Ahmad, Sara", "=Omar"]);
+    expect(read("Ali, Sara\nOmar")).toEqual(["=Ali, Sara", "=Omar"]);
   });
 
   it("adds https:// only when the user permits it", () => {
@@ -218,10 +225,23 @@ describe("texts in a list of links", () => {
     expect(getProblems(`${text}\nE,htps://example.com/5`, { texts })).toEqual(["5: link-error"]);
   });
 
-  it("need no answer when most rows are texts", () => {
-    expect(read("A,SN-1\nB,SN-2\nC,https://example.com/3")).toHaveLength(3);
-    // The user said that these are texts.
+  it("need no answer when the user said that these are texts", () => {
     expect(read("A,https://example.com/1\nB,https://example.com/2\nC,example.com", { addHttps: false })).toHaveLength(3);
+  });
+});
+
+describe("the same text in all codes", () => {
+  it("is a sign of words with links behind them", () => {
+    expect(readList("Pump 1\tOpen\nPump 2\tOpen").sameText).toBe("Open");
+    // The heading that the page does not know.
+    expect(readList("Item\tManual\nPump 1\tOpen\nPump 2\tOpen").sameText).toBe("Open");
+  });
+
+  it("is not reported for one row, other texts, or links", () => {
+    expect(readList("Pump 1\tOpen").sameText).toBeNull();
+    expect(readList("Pump 1\tOpen\nPump 2\tClosed").sameText).toBeNull();
+    expect(readList("A\thttps://example.com\nB\thttps://example.com").sameText).toBeNull();
+    expect(readList("A\ttel:112\nB\ttel:112").sameText).toBeNull();
   });
 });
 

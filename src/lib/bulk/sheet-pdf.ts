@@ -91,7 +91,10 @@ export async function makeSheetPdf(
     const place = getLabelPlace(sheet, index % perPage, isRtl);
     drawLabel(page, objects.get(entry)!, logo, parts, place);
   }
-  const bytes = await pdf.save({ objectsPerTick: 100 });
+  // The library takes a break with a timer, and in a hidden tab each timer waits
+  // one second.
+  const isHidden = document.visibilityState === "hidden";
+  const bytes = await pdf.save({ objectsPerTick: isHidden ? Infinity : 100 });
   signal?.throwIfAborted();
   return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
 }

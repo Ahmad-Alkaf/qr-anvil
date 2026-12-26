@@ -200,6 +200,12 @@ describe("the label sheet", () => {
     expect(labels.map(({ code }) => code)).toEqual(mixed.map(({ data }) => data));
   });
 
+  it("keeps the parts of a phone number in their sequence", async () => {
+    const { rows } = readList("مكتب 050 123\thttps://example.com/1");
+    const [{ lines }] = await openSheet(rows.map((row) => ({ row, data: row.content, shortLink: null })));
+    expect(lines.map(({ text }) => text).join(" ")).toBe("مكتب \u202d050 123\u202c");
+  });
+
   it("repeats a code with its name, also on small labels", async () => {
     const labels = await openSheet(mixed.slice(0, 3), { sheet: getSheet("a4-stickers-21"), copies: 2 });
     expect(labels.map(({ code, lines }) => `${lines.map(({ text }) => text).join(" ")} ${code}`)).toEqual(
@@ -215,7 +221,7 @@ describe("the label sheet", () => {
 
 describe("Tracked codes in the files", () => {
   it("keep their rows when some codes are made and others are normal", () => {
-    const state = getEditableState(rows, shortLinks);
+    const state = getEditableState(rows, { shortLinks, links: new Map() });
     expect(state.entries.map(({ row, data }) => [row.name, data])).toEqual([
       ["Table 2", "https://qr-anvil.com/r/code1"],
       ["طاولة رقم 4", "https://qr-anvil.com/r/code3"],
@@ -226,7 +232,7 @@ describe("Tracked codes in the files", () => {
   });
 
   it("do not go into a file after the user deleted them", () => {
-    const { entries } = getEditableState(rows, shortLinks);
+    const { entries } = getEditableState(rows, { shortLinks, links: new Map() });
     const now = new Map(shortLinks);
     now.delete(rows[3].key);
     now.set(rows[7].key, "https://qr-anvil.com/r/other");

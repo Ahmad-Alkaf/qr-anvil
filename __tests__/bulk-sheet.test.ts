@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fitText, getDirection, getLineHeight, type MeasureText } from "@/lib/bulk/name-text";
+import {
+  fitText,
+  getDirection,
+  getLineHeight,
+  keepNumberOrder,
+  type MeasureText,
+} from "@/lib/bulk/name-text";
 import {
   DEFAULT_SHEET_ID,
   getCutLines,
@@ -133,6 +139,23 @@ describe("fitText", () => {
   it("does not break an emoji or a letter with a mark", () => {
     const { lines } = fitText("👨‍👩‍👧‍👦".repeat(30), { ...box, height: 3 }, (text, size) => text.length * size * 0.1);
     expect(lines.join("").replace("…", "").split("👨‍👩‍👧‍👦").every((part) => part === "")).toBe(true);
+  });
+});
+
+describe("keepNumberOrder", () => {
+  const show = (text: string) => keepNumberOrder(text).replaceAll("\u202d", "[").replaceAll("\u202c", "]");
+
+  it("keeps the parts of a phone number in their sequence", () => {
+    expect(show("مكتب 050 123 4567، يسار")).toBe("مكتب [050 123 4567]، يسار");
+    expect(show("سارة +966 50 123 4567")).toBe("سارة [+966 50 123 4567]");
+    expect(show("مكتب ٠٥٠ ١٢٣ ٤٥٦٧")).toBe("مكتب [٠٥٠ ١٢٣ ٤٥٦٧]");
+    expect(show("مكتب 050-123-4567")).toBe("مكتب [050-123-4567]");
+  });
+
+  it("does not change other names", () => {
+    for (const name of ["طاولة 12", "من 5 - 10", "من 5-10", "Table 7", "غرفة 1، دور 2"]) {
+      expect(show(name)).toBe(name);
+    }
   });
 });
 

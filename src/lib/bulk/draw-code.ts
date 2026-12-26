@@ -14,6 +14,9 @@ export interface CodeDesign {
   logo: CodeLogo | null;
 }
 
+/** Below this contrast with the paper, readers do not find the squares. */
+export const MIN_READABLE_CONTRAST = 1.25;
+
 /** A rectangle in squares of the code. (0, 0) is the corner of the white border. */
 interface Box {
   x: number;

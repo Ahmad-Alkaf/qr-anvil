@@ -1,16 +1,23 @@
 import { useRef, useState } from "react";
 import { countContents, getReadableContent, type ListRow } from "@/lib/bulk/list";
+import { keepNumberOrder } from "@/lib/bulk/name-text";
 import type { BulkText } from "@/lib/bulk/text";
 import { cn } from "@/lib/utils";
 import { secondaryButtonClass } from "./styles";
 
-export type RowState = "ready" | "waiting" | "refused" | "normal";
+export type RowState = "ready" | "waiting" | "undecided" | "refused" | "normal";
+
+export interface RowCode {
+  state: RowState;
+  /** The row with the link that its code opens. */
+  opened: ListRow;
+}
 
 interface CodeRowsProps {
   text: BulkText;
   rows: readonly ListRow[];
-  /** The state of each row, or null when all codes are normal ones. */
-  getState: ((row: ListRow) => RowState) | null;
+  /** The code of each row, or null when all codes are normal ones. */
+  getCode: ((row: ListRow) => RowCode) | null;
 }
 
 const FIRST_ROWS = 5;
@@ -18,13 +25,14 @@ const FIRST_ROWS = 5;
 const STATE_CLASS: Record<RowState, string> = {
   ready: "bg-emerald-500/15 text-emerald-300",
   waiting: "bg-amber-500/15 text-amber-300",
+  undecided: "bg-amber-500/15 text-amber-300",
   refused: "bg-red-500/15 text-red-300",
   normal: "bg-gray-700/60 text-gray-300",
 };
 
 /** The name and the content of each code, so that the user can check them
  * before the print. */
-export function CodeRows({ text, rows, getState }: CodeRowsProps) {
+export function CodeRows({ text, rows, getCode }: CodeRowsProps) {
   const t = text.rows;
   const [isOpen, setIsOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -52,7 +60,7 @@ export function CodeRows({ text, rows, getState }: CodeRowsProps) {
         className="mt-2 divide-y divide-gray-800 rounded-xl border border-gray-800"
       >
         {shown.map((row) => {
-          const state = getState?.(row);
+          const { state, opened } = getCode?.(row) ?? { state: null, opened: row };
           return (
             <li
               key={row.key}
@@ -61,13 +69,13 @@ export function CodeRows({ text, rows, getState }: CodeRowsProps) {
               <div className="min-w-0">
                 <p className="font-medium text-white wrap-anywhere">
                   {row.name ? (
-                    <bdi>{row.name}</bdi>
+                    <bdi>{keepNumberOrder(row.name)}</bdi>
                   ) : (
                     <span className="font-normal text-gray-400">{t.noName}</span>
                   )}
                 </p>
                 <p className="text-gray-300 wrap-anywhere">
-                  <bdi dir={row.isLink ? "ltr" : "auto"}>{getReadableContent(row)}</bdi>
+                  <bdi dir={row.isLink ? "ltr" : "auto"}>{getReadableContent(opened)}</bdi>
                 </p>
               </div>
               {!state && !row.isLink && links > 0 && (

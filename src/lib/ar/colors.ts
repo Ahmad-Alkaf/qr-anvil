@@ -22,12 +22,16 @@ export type ColorProblem = "inverted" | "low-contrast";
 /** Below this contrast, phone cameras start to miss the pattern. */
 const MIN_CONTRAST = 3;
 
+/** The contrast ratio (WCAG 2) of two colors "#rrggbb": 1 to 21. */
+export function getContrast(first: string, second: string): number {
+  const [dark, light] = [getLuminance(first), getLuminance(second)].sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+}
+
 /** Colors that many readers cannot read, or null. A transparent code goes on
  * a light surface, so the check uses white for it. */
 export function getColorProblem(foreground: string, background: string): ColorProblem | null {
-  const dark = getLuminance(foreground);
-  const light = getLuminance(background === "transparent" ? "#ffffff" : background);
-  const contrast = (Math.max(dark, light) + 0.05) / (Math.min(dark, light) + 0.05);
-  if (contrast < MIN_CONTRAST) return "low-contrast";
-  return dark > light ? "inverted" : null;
+  const surface = background === "transparent" ? "#ffffff" : background;
+  if (getContrast(foreground, surface) < MIN_CONTRAST) return "low-contrast";
+  return getLuminance(foreground) > getLuminance(surface) ? "inverted" : null;
 }

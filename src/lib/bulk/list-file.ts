@@ -2,7 +2,7 @@
 
 const MAX_FILE_SIZE = 1024 * 1024;
 
-export type ListFileProblem = "too-large" | "spreadsheet" | "not-text" | "unreadable";
+export type ListFileProblem = "too-large" | "spreadsheet" | "not-text" | "unreadable" | "empty";
 
 export class ListFileError extends Error {
   constructor(public readonly problem: ListFileProblem) {
@@ -23,7 +23,9 @@ export async function readListFile(file: File): Promise<ListFile> {
     const start = await readBytes(file.slice(0, 8));
     throw new ListFileError(isSpreadsheet(start) ? "spreadsheet" : "too-large");
   }
-  return decodeListFile(await readBytes(file));
+  const list = decodeListFile(await readBytes(file));
+  if (!list.text.trim()) throw new ListFileError("empty");
+  return list;
 }
 
 async function readBytes(blob: Blob): Promise<Uint8Array> {

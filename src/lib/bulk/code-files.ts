@@ -13,6 +13,8 @@ export type OnProgress = (done: number) => void;
 /** Why the page made no file. */
 export type FileStop =
   | { cause: "failed" | "canceled" }
+  /** A part of the page did not load. */
+  | { cause: "offline" }
   /** The user changed the list or a setting, so the file would be old. */
   | { cause: "changed" }
   /** The server did not tell which Tracked codes the account has. */

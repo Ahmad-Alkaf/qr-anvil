@@ -9,6 +9,7 @@ import type { BulkText } from "@/lib/bulk/text";
 import { AR_TEXT } from "@/lib/bulk/text-ar";
 import { EN_TEXT } from "@/lib/bulk/text-en";
 import { memoryStorage } from "./helpers/memory-storage";
+import { parseHtml } from "./helpers/html";
 import { openPage, type FakePage } from "./helpers/react-page";
 
 const mocks = vi.hoisted(() => ({
@@ -162,6 +163,134 @@ describe("texts in a list of links", () => {
   });
 });
 
+describe("a list with three columns", () => {
+  const LIST = "Device name\tRoom\tHelp page\nPrinter 1\t1.01\thttps://example.com/1\nPrinter 2\t1.02\thttps://example.com/2";
+  const isClosed = (node: FakePage["find"] extends (...args: never) => infer N ? N : never) => {
+    for (let parent = node.parentNode; parent; parent = parent.parentNode) {
+      if (parent.nodeName === "DETAILS") return true;
+    }
+    return false;
+  };
+
+  it.each([["English", EN_TEXT], ["Arabic", AR_TEXT]])("shows its name and its link, in %s", async (_, text) => {
+    const page = await openTool(text);
+    await enter(page, LIST);
+    const labels = ["bulk-name-column", "bulk-content-column"].map((id) => page.byId(id).parentNode!);
+    expect(labels.map(isClosed)).toEqual([false, false]);
+    expect(labels[0].textContent).toContain(text.report.nameOnLabel);
+    expect(labels[0].textContent).toContain(`${text.report.row(2)}: Printer 1`);
+    expect(labels[1].textContent).toContain(text.report.codeOpens);
+    expect(labels[1].textContent).toContain(`${text.report.row(2)}: https://example.com/1`);
+    // Not one more time in the closed part.
+    expect(page.all("select", /Printer|Room/)).toHaveLength(2);
+
+    await page.fire(page.byId("bulk-name-column"), "onChange", { target: { value: "1" } });
+    await page.fire(page.find("button", text.files.zip), "onClick");
+    expect(getFileCodes(mocks.makeZip)).toEqual(["1.01: https://example.com/1", "1.02: https://example.com/2"]);
+  });
+
+  it("stays simple with two columns", async () => {
+    const page = await openTool();
+    await enter(page, LINKS.join("\n"));
+    expect(page.has(EN_TEXT.report.nameOnLabel)).toBe(false);
+    expect(isClosed(page.byId("bulk-name-column"))).toBe(true);
+  });
+
+  it("asks with the headings of the columns, and then shows the answer", async () => {
+    const page = await openTool();
+    await enter(page, "Name\tWebsite\tMenu\nCafe\thttps://example.com/c\thttps://example.com/menu");
+    expect(page.has("1 link is ready")).toBe(false);
+    expect(page.has(EN_TEXT.report.nameOnLabel)).toBe(false);
+    expect(page.has(EN_TEXT.question.noAnswer)).toBe(true);
+    const answers = page.fields({ name: "bulk-question" }).map((field) => field.parentNode!.textContent);
+    expect(answers[0]).toMatch(/^Websitehttps:\/\/example\.com\/c/);
+    expect(answers[1]).toMatch(/^Menuhttps:\/\/example\.com\/menu/);
+    await page.fire(page.fields({ name: "bulk-question" })[1], "onChange");
+    expect(page.byId("bulk-content-column").parentNode!.textContent).toContain("Row 2: https://example.com/menu");
+  });
+});
+
+describe("a paste with links behind the words", () => {
+  const plain = "Item\tManual\r\nPump 1\tOpen\r\nPump 2\tOpen\r\n";
+  const html = `<table>${[["Item", "Manual"], ["Pump 1", '<a href="https://example.com/1">Open</a>'], ["Pump 2", '<a href="https://example.com/2">Open</a>']]
+    .map((cells) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`)
+    .join("")}</table>`;
+  const preventDefault = vi.fn();
+  const paste = (page: FakePage, start: number, end: number, data: Record<string, string>) =>
+    page.fire(page.byId("bulk-list"), "onPaste", {
+      preventDefault,
+      currentTarget: { selectionStart: start, selectionEnd: end },
+      clipboardData: { getData: (type: string) => data[type] ?? "" },
+    });
+  beforeEach(() => vi.stubGlobal("DOMParser", class { parseFromString = parseHtml; }));
+
+  it("shows the links, and the user can undo it", async () => {
+    const page = await openTool();
+    await paste(page, 0, 0, { "text/plain": plain, "text/html": html });
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(getList(page)).toBe("Item\tManual\nPump 1\thttps://example.com/1\nPump 2\thttps://example.com/2");
+    expect(page.has("2 links are ready")).toBe(true);
+    expect(page.has(EN_TEXT.list.linksShown)).toBe(true);
+    await page.fire(page.find("button", EN_TEXT.list.undo), "onClick");
+    expect(getList(page)).toBe(plain.replaceAll("\r\n", "\n"));
+    // The same text in all codes is a warning.
+    expect(page.has(EN_TEXT.report.sameText("Open"))).toBe(true);
+    expect(page.has(EN_TEXT.list.restored)).toBe(true);
+  });
+
+  it("over the full list starts again, also when a row stays", async () => {
+    const page = await openTool();
+    await enter(page, "Item\tManual\nPump 1\thttps://example.com/1");
+    await page.fire(page.byId("bulk-name-column"), "onChange", { target: { value: "-1" } });
+    expect(page.byId("bulk-rows").textContent).toContain(EN_TEXT.rows.noName);
+    await paste(page, 0, (getList(page) as string).length, { "text/plain": plain, "text/html": html });
+    expect(page.byId("bulk-rows").textContent).not.toContain(EN_TEXT.rows.noName);
+  });
+
+  it("goes to its place in the list", async () => {
+    const page = await openTool();
+    await enter(page, "Bar\thttps://example.com/bar\n");
+    const { length } = getList(page) as string;
+    await paste(page, length, length, { "text/plain": "Pump 1\tOpen", "text/html": html.replace(/<tr>.*?Manual.*?<\/tr>|<tr><td>Pump 2.*?<\/tr>/g, "") });
+    expect(getList(page)).toBe("Bar\thttps://example.com/bar\nPump 1\tOpen\thttps://example.com/1");
+  });
+
+  it("without hidden links is the work of the browser", async () => {
+    const page = await openTool();
+    preventDefault.mockClear();
+    await paste(page, 0, 0, { "text/plain": "A\thttps://example.com/1", "text/html": '<table><tr><td>A</td><td><a href="https://example.com/1">https://example.com/1</a></td></tr></table>' });
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(getList(page)).toBe("");
+  });
+});
+
+describe("the focus", () => {
+  const getFocused = () => (document.activeElement as unknown as { textContent: string } | null)?.textContent;
+
+  it("goes to the result when the user accepts texts", async () => {
+    const page = await openTool();
+    await enter(page, [...LINKS, "Garden\tgarden"].join("\n"));
+    await page.fire(page.find("button", "Use this row as a text"), "onClick");
+    expect(getFocused()).toContain("3 links and 1 text are ready");
+  });
+
+  it("goes to the message after an undo", async () => {
+    const page = await openTool();
+    await enter(page, LINKS.join("\n"));
+    await page.fire(page.find("button", EN_TEXT.list.clear), "onClick");
+    expect(page.has(EN_TEXT.list.cleared)).toBe(true);
+    await page.fire(page.find("button", EN_TEXT.list.undo), "onClick");
+    expect(getList(page)).toBe(LINKS.join("\n"));
+    expect(getFocused()).toBe(EN_TEXT.list.restored);
+  });
+});
+
+it("shows the parts of a phone number in their sequence", async () => {
+  const page = await openTool(AR_TEXT);
+  await enter(page, "مكتب 050 123 4567\thttps://example.com/1");
+  expect(page.byId("bulk-rows").textContent).toContain("\u202d050 123 4567\u202c");
+});
+
 describe("the choices for the columns", () => {
   const LIST = "Item\tFirst\tSecond\nA\thttps://example.com/a1\thttps://example.com/a2\nB\thttps://example.com/b1\thttps://example.com/b2";
   const OTHER = "X\thttps://example.com/x1\thttps://example.com/x2\nY\thttps://example.com/y1\thttps://example.com/y2";
@@ -263,7 +392,8 @@ describe("a sign-out", () => {
     expect(getList(page)).toBe("");
     expect(page.has("example.com/1")).toBe(false);
     expect(getReadyRows(page, text)).toBe(0);
-    expect(page.has(text.list.removed)).toBe(true);
+    // The user can be at another step.
+    expect((document.activeElement as unknown as { textContent: string }).textContent).toBe(text.list.removed);
     await page.leave();
     expect(page.storage.data.size).toBe(0);
   });
@@ -361,6 +491,102 @@ describe("Tracked codes in a file", () => {
   });
 });
 
+describe("rows with the name of another Tracked code", () => {
+  const OLD = [["Table 2", "https://example.com/old", "old"], ["Table 1", "https://example.com/1", "one"]];
+
+  async function openSameNames(text: BulkText = EN_TEXT) {
+    mocks.auth = { isLoaded: true, userId: "user-1" };
+    accountCodes = OLD.map(([name, destinationUrl, code]) => ({ name, destinationUrl, shortUrl: `https://qr-anvil.com/r/${code}` }));
+    const page = await openTool(text);
+    await enter(page, LINKS.slice(0, 2).join("\n"));
+    await page.fire(page.fields({ name: "bulk-mode" })[1], "onChange");
+    return page;
+  }
+  const getStates = (page: FakePage, text = EN_TEXT) =>
+    page.byId("bulk-rows").childNodes.map(({ textContent }) =>
+      Object.values(text.rows).find((state) => typeof state === "string" && textContent.endsWith(state)),
+    );
+
+  it.each([["English", EN_TEXT], ["Arabic", AR_TEXT]])("are not in a file without the choice, in %s", async (_, text) => {
+    const page = await openSameNames(text);
+    expect(page.has(text.editable.sameNames.title(1))).toBe(true);
+    const row = page.find("li", text.editable.sameNames.inAccount).textContent;
+    expect(row).toContain("https://example.com/2");
+    expect(row).toContain("https://example.com/old");
+    expect(page.has(text.editable.create(1))).toBe(false);
+    expect(page.has(text.editable.allReady)).toBe(false);
+    expect(page.has(text.editable.filesHaveOnly(1, 0, 1))).toBe(true);
+    // One link to the dashboard is sufficient.
+    expect(page.has(text.editable.sameNames.dashboard)).toBe(true);
+    expect(page.has(text.editable.changeLater)).toBe(false);
+    expect(getStates(page, text)).toEqual([text.rows.ready, text.rows.undecided]);
+    await page.fire(page.find("button", text.files.zip), "onClick");
+    expect(getFileCodes(mocks.makeZip)).toEqual(["Table 1: https://qr-anvil.com/r/one"]);
+  });
+
+  it("stop the files when no row is sure", async () => {
+    const page = await openSameNames();
+    await enter(page, LINKS[1]);
+    expect(page.has(EN_TEXT.editable.filesNeedChoice)).toBe(true);
+    expect(page.find("button", EN_TEXT.files.zip).props.disabled).toBe(true);
+  });
+
+  it("use the present code, with its link in the list of the files", async () => {
+    const page = await openSameNames();
+    await page.fire(page.fields({ name: "bulk-same-names" })[0], "onChange");
+    expect(getStates(page)).toEqual([EN_TEXT.rows.ready, EN_TEXT.rows.ready]);
+    expect(page.byId("bulk-rows").childNodes[1].textContent).toContain("https://example.com/old");
+    await page.fire(page.find("button", EN_TEXT.files.sheet), "onClick");
+    expect(getFileCodes(mocks.makeSheetPdf)).toEqual([
+      "Table 1: https://qr-anvil.com/r/one",
+      "Table 2: https://qr-anvil.com/r/old",
+    ]);
+    const [entries] = mocks.makeSheetPdf.mock.calls[0] as Parameters<typeof makeSheetPdf>;
+    expect(entries[1].row.content).toBe("https://example.com/old");
+  });
+
+  it("wait for new codes when the user wants them, and the choice stays in the draft", async () => {
+    const page = await openSameNames();
+    await page.fire(page.fields({ name: "bulk-same-names" })[1], "onChange");
+    expect(page.has(EN_TEXT.editable.create(1))).toBe(true);
+    expect(getStates(page)).toEqual([EN_TEXT.rows.ready, EN_TEXT.rows.waiting]);
+    // The button goes away while the page makes the codes.
+    const status = page.find("button", EN_TEXT.editable.create(1)).parentNode!.childNodes.find(({ props }) => props["aria-live"]);
+    await page.fire(page.find("button", EN_TEXT.editable.create(1)), "onClick");
+    expect(document.activeElement).toBe(status);
+    await page.leave();
+    const next = await openTool(EN_TEXT, page.storage);
+    expect(getStates(next)).toEqual([EN_TEXT.rows.ready, EN_TEXT.rows.waiting]);
+    // Another link is another question.
+    await enter(next, LINKS.slice(0, 2).join("\n").replace("com/2", "com/3"));
+    expect(getStates(next)).toEqual([EN_TEXT.rows.ready, EN_TEXT.rows.undecided]);
+  });
+});
+
+describe("a file that the page cannot make", () => {
+  it.each([
+    [Object.assign(new Error("Failed to load chunk /_next/static/chunks/1.js"), { name: "ChunkLoadError" }), "offline"],
+    [new Error("The browser gives no canvas."), "failed"],
+  ] as const)("has a message for its cause: %s", async (error, cause) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const page = await openTool();
+    await enter(page, LINKS.join("\n"));
+    mocks.makeSheetPdf.mockRejectedValueOnce(error);
+    await page.fire(page.find("button", EN_TEXT.files.sheet), "onClick");
+    expect(page.has(EN_TEXT.files.stopped[cause])).toBe(true);
+  });
+
+  it("tells that a file is empty, and the list stays", async () => {
+    const page = await openTool();
+    await enter(page, LINKS.join("\n"));
+    for (const content of ["", "\r\n\r\n"]) {
+      await openFile(page, content);
+      expect(page.has(EN_TEXT.list.fileProblem.empty)).toBe(true);
+      expect(getList(page)).toBe(LINKS.join("\n"));
+    }
+  });
+});
+
 describe("a file that takes some time", () => {
   async function openWorking() {
     const page = await openTool();
@@ -394,10 +620,22 @@ describe("a file that takes some time", () => {
 describe("the color", () => {
   it("has its warning outside the closed box", async () => {
     const page = await openTool();
-    await page.fire(page.byId("bulk-color"), "onChange", { target: { value: "#ffee00" } });
+    await page.fire(page.byId("bulk-color"), "onChange", { target: { value: "#ff9900" } });
     const warning = page.find("p", EN_TEXT.design.colorProblem["low-contrast"]);
     for (let node = warning.parentNode; node; node = node.parentNode) {
       expect(node.nodeName).not.toBe("DETAILS");
+    }
+  });
+
+  it("stops the files when no reader can read it", async () => {
+    const page = await openTool();
+    await enter(page, LINKS.join("\n"));
+    for (const [value, isReadable] of [["#ffffff", false], ["#ffff99", false], ["#ff9900", true]] as const) {
+      await page.fire(page.byId("bulk-color"), "onChange", { target: { value } });
+      expect(page.has(EN_TEXT.design.colorProblem.unreadable)).toBe(!isReadable);
+      expect(page.has(EN_TEXT.files.needColor)).toBe(!isReadable);
+      expect(page.find("button", EN_TEXT.files.zip).props.disabled).toBe(!isReadable);
+      expect(page.find("button", EN_TEXT.files.sheet).props.disabled).toBe(!isReadable);
     }
   });
 });

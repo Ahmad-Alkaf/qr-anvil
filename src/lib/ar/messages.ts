@@ -57,7 +57,7 @@ const RENDER_ERROR_TEXT: Record<RenderErrorCause, string> = {
 
 /** The PDF part loads at the first use. Each browser and the bundler have their
  * own error for a script that does not load. */
-function isLoadError(error: unknown): boolean {
+export function isLoadError(error: unknown): boolean {
   return (
     error instanceof Error &&
     (error.name === "ChunkLoadError" ||

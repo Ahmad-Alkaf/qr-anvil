@@ -1,5 +1,11 @@
 import type { LabelParts } from "./sheet";
-import { fitText, getDirection, getLineHeight, type MeasureText } from "./name-text";
+import {
+  fitText,
+  getDirection,
+  getLineHeight,
+  keepNumberOrder,
+  type MeasureText,
+} from "./name-text";
 
 type NamePlace = NonNullable<LabelParts["name"]>;
 
@@ -92,7 +98,7 @@ function drawLines(
   const anchor = { left: space, center: width / 2, right: width - space }[align];
   lines.forEach((line, index) => {
     context.fillText(
-      line,
+      keepNumberOrder(line),
       (x + anchor) * scale,
       (y + top + (index + 0.5) * lineHeight) * scale,
     );

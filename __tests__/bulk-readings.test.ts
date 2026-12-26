@@ -17,6 +17,8 @@ interface ListCase {
   /** The contents of the choices, and the codes after the last answer. */
   asks?: string[];
   last?: string[];
+  /** The headings of the choices. */
+  heads?: string[];
   /** The first row that is the example of the question. */
   row?: number;
   choices?: ListChoices;
@@ -78,7 +80,28 @@ const SURE: ListCase[] = [
   { is: "an empty last column", list: rows("Name,Link,Note", `A,${E}/1,`, `B,${E}/2,here`), codes: [`A=${E}/1`, `B=${E}/2`] },
   { is: "a number before the name", list: rows("ID,Link,Name", `7,${E}/1,Lab`, `8,${E}/2,Office`), codes: [`Lab=${E}/1`, `Office=${E}/2`] },
   { is: "seven columns", list: rows("Device\tFloor\tDate\tPrice\tURL\tOwner\tNote", `Printer\t2\t2026-05-12\t5,00\t${E}/p\tSara\tred, blue`), codes: [`Printer=${E}/p`] },
-  { is: "two columns with links, and one is the link (heading)", list: rows("Name,Link,Image", `Cup,${E}/cup,https://cdn.example.com/cup.jpg`), codes: [`Cup=${E}/cup`] },
+  { is: "a column of pictures (heading)", list: rows("Name,Link,Image", `Cup,${E}/cup,https://cdn.example.com/cup.jpg`), codes: [`Cup=${E}/cup`] },
+  { is: "a column of pictures before the link (heading)", list: rows("Product\tProduct photo\tShop page", `Cup\thttps://cdn.example.com/cup.jpg\t${E}/cup`), codes: [`Cup=${E}/cup`] },
+  { is: "a column of logos (Arabic heading)", list: rows("الاسم\tالشعار\tصورة\tالصفحة", `مقهى\thttps://cdn.example.com/1.png\thttps://cdn.example.com/2.png\t${E}/1`), codes: [`مقهى=${E}/1`] },
+  { is: "one column with links that has the heading of a picture", list: rows("Name\tFloor\tPhoto", `Cup\t2\t${E}/cup.jpg`), codes: [`Cup=${E}/cup.jpg`] },
+  { is: "a date of a computer after the link", list: rows(`Printer 1,${E}/help/1,2026-05-12`, `Printer 2,${E}/help/2,2026-05-13`), codes: [`Printer 1=${E}/help/1`, `Printer 2=${E}/help/2`] },
+  { is: "a date with the year first after the link", list: rows(`Printer 1;${E}/help/1;2026/05/12`, `Printer 2;${E}/help/2;2026/5/3`), codes: [`Printer 1=${E}/help/1`, `Printer 2=${E}/help/2`] },
+  { is: "a date with Arabic digits after the link", list: rows(`طابعة 1,${E}/1,١٢/٠٥/٢٠٢٦`, `طابعة 2,${E}/2,٢٠٢٦-٠٥-١٣`), codes: [`طابعة 1=${E}/1`, `طابعة 2=${E}/2`] },
+
+  // The column of the name.
+  { is: "a name before a room", list: rows("Device name\tRoom\tHelp page\tInstall date\tOwner email", `Printer 1\t1.01\t${E}/1\t2026-05-12\tsara@example.com`), codes: [`Printer 1=${E}/1`] },
+  { is: "a name after a room", list: rows("Room\tDevice name\tLink", `1.01\tPrinter 1\t${E}/1`), codes: [`Printer 1=${E}/1`] },
+  { is: "a name before a location", list: rows("Asset name,Location,Link", `Pump 1,Hall A,${E}/1`), codes: [`Pump 1=${E}/1`] },
+  { is: "a name before a room (Arabic)", list: rows("اسم الجهاز\tالغرفة\tالرابط", `طابعة 1\tغرفة 101\t${E}/1`), codes: [`طابعة 1=${E}/1`] },
+  { is: "the first column when no heading tells the name", list: rows("Asset\tLocation\tLink", `Pump 1\tHall A\t${E}/1`), codes: [`Pump 1=${E}/1`] },
+  { is: "a product after its number", list: rows("SKU\tProduct\tLink", `SK-1\tChair\t${E}/1`), codes: [`Chair=${E}/1`] },
+  { is: "names that are not the name of the row", list: rows("Employee,Username,E-mail name,File name,Link", `Sara Ali,sara1,sara2,sara.pdf,${E}/1`), codes: [`Sara Ali=${E}/1`] },
+  { is: "names that are not the name of the row (Arabic)", list: rows("الموظف\tاسم المستخدم\tالرابط", `سارة\tsara1\t${E}/1`), codes: [`سارة=${E}/1`] },
+  { is: "a price after the name", list: rows("Product\tPrice\tLink", `Cola\t1.50\t${E}/1`), codes: [`Cola=${E}/1`] },
+  { is: "a site that is a link (Arabic heading)", list: rows("الموقع\tالفرع", `${E}/1\tالرياض`, `${E}/2\tجدة`), codes: [`الرياض=${E}/1`, `جدة=${E}/2`] },
+  { is: "a site that is a place (Arabic heading)", list: rows("الموقع\tالرابط", `الرياض\t${E}/1`), codes: [`الرياض=${E}/1`] },
+  { is: "a column of short addresses before the names", list: rows("shop1.example.com\tShop 1\thttps://dir.example.com/1", "shop2.example.com\tShop 2\thttps://dir.example.com/2"), codes: ["Shop 1=https://dir.example.com/1", "Shop 2=https://dir.example.com/2"] },
+  { is: "short addresses as the only names", list: rows(`booking.com\t${E}/1`, `example.org\t${E}/2`), codes: [`booking.com=${E}/1`, `example.org=${E}/2`] },
 
   // The separator is in the link or in the content.
   { is: "links in quotes", list: rows(`A,"${E}/cart?ids=11,12"`, `B,"${E}/cart?ids=21,22"`), codes: [`A=${E}/cart?ids=11,12`, `B=${E}/cart?ids=21,22`] },
@@ -95,6 +118,12 @@ const SURE: ListCase[] = [
   { is: "a call with a floor after it", list: rows("Office,tel:+966501234567,Floor 2", "Desk,tel:+966501234568,Lobby"), codes: ["Office=tel:+966501234567", "Desk=tel:+966501234568"] },
   { is: "a phone code in a list of links", list: rows(`A,${E}/1`, `B,${E}/2`, "C,tel:+966501234567"), codes: [`A=${E}/1`, `B=${E}/2`, "C=tel:+966501234567"] },
 
+  // Quotes that a phone or a text program types.
+  { is: "curly quotes", list: rows(`“Table 7, near the window”, ${E}/7`, `„Table 8, left“, ${E}/8`, `Table 9, ${E}/9`), codes: [`Table 7, near the window=${E}/7`, `Table 8, left=${E}/8`, `Table 9=${E}/9`] },
+  { is: "Arabic quotes", list: rows(`«طاولة 7، قرب النافذة»، ${E}/7`, `”طاولة 8، يسار“، ${E}/8`), codes: [`طاولة 7، قرب النافذة=${E}/7`, `طاولة 8، يسار=${E}/8`] },
+  { is: "curly quotes in a name", list: rows(`“Big” table, ${E}/1`, `مطعم «الريف», ${E}/2`, `Screen 65”, ${E}/3`), codes: [`“Big” table=${E}/1`, `مطعم «الريف»=${E}/2`, `Screen 65”=${E}/3`] },
+  { is: "a curly quote without its end", list: rows(`“Table 1, ${E}/1`, `Table 2, ${E}/2”`, `Table 3, ${E}/3`), codes: [`“Table 1=${E}/1`, `Table 3=${E}/3`], wrong: ["2: not-a-link"] },
+
   // Texts.
   { is: "a name and a text", list: rows("Printer,SN-001", "Scanner,SN-002"), codes: ["Printer=SN-001", "Scanner=SN-002"] },
   { is: "a text with an Arabic comma in a CSV file", list: rows("Name,Content", "طابعة 1,رقم 23، الدور 3", "طابعة 2,رقم 24، الدور 1"), codes: ["طابعة 1=رقم 23، الدور 3", "طابعة 2=رقم 24، الدور 1"] },
@@ -102,6 +131,9 @@ const SURE: ListCase[] = [
   { is: "the serial number first (heading)", list: rows("Serial number\tDevice\tFloor", "SN-1\tPrinter\t2"), codes: ["Printer=SN-1"] },
 
   // Rows that need a look of the user.
+  { is: "a name in one line, and its link in the next one", list: rows("Table 1", `${E}/1`, "Table 2", `${E}/2`), codes: [`=${E}/1`, `=${E}/2`], wrong: ["1: text", "3: text"] },
+  { is: "one link below many texts", list: rows("A,SN-1", "B,SN-2", "C,SN-3", `D,${E}/4`), codes: [`D=${E}/4`], wrong: ["1: text", "2: text", "3: text"] },
+  { is: "an email address in the first row", list: rows("Sara,sara@example.com", "Omar,mailto:omar@example.com"), codes: ["Omar=mailto:omar@example.com"], wrong: ["1: text"] },
   { is: "a comma in a name, and a wrong link", list: rows(`Table 7,${E}/7`, `Table 8,${E}/8`, `Table 9, garden,${E}/9`, "Table 10,htps://example.com/10", `Table 11,${E}/11`), codes: [`Table 7=${E}/7`, `Table 8=${E}/8`, `Table 11=${E}/11`], wrong: ["3: other-column", "4: link-error"] },
   { is: "a text in a list of links", list: rows(`A,${E}/1`, `B,${E}/2`, "C,SN-00123"), codes: [`A=${E}/1`, `B=${E}/2`], wrong: ["3: text"] },
   { is: "wrong links only", list: rows("A,htps://example.com/1", "B,http//example.com/2", "C,https;//example.com/3"), codes: [], wrong: ["1: link-error", "2: link-error", "3: link-error"] },
@@ -131,10 +163,25 @@ const ASKS: ListCase[] = [
   { is: "a name, a colon, and a comma after the link", list: rows(`Table 1: ${E}/1,garden`, `Table 2: ${E}/2,hall`), row: 1, asks: [`${E}/1`, `${E}/1,garden`], codes: [`Table 1=${E}/1`, `Table 2=${E}/2`], last: [`Table 1=${E}/1,garden`, `Table 2=${E}/2,hall`] },
   { is: "a comma and a semicolon after the link", list: `${E}/a;b,Table 1`, row: 1, asks: [`${E}/a`, `${E}/a;b`], codes: [`b,Table 1=${E}/a`], last: [`Table 1=${E}/a;b`] },
   { is: "two columns with links", list: rows(`Cup,${E}/cup,https://cdn.example.com/cup.jpg`, `Box,${E}/box,https://cdn.example.com/box.jpg`), row: 1, asks: [`${E}/cup`, "https://cdn.example.com/cup.jpg"], codes: [`Cup=${E}/cup`, `Box=${E}/box`], last: ["Cup=https://cdn.example.com/cup.jpg", "Box=https://cdn.example.com/box.jpg"] },
-  { is: "two titles for a link", list: rows("Name\tWebsite\tMenu link", `Bar\t${E}\t${E}/menu`), row: 2, asks: [E, `${E}/menu`], codes: [`Bar=${E}`], last: [`Bar=${E}/menu`] },
+  { is: "a website and a menu", list: rows("Name\tWebsite\tMenu", `Cafe 1\t${E}/1\t${E}/menu/1`, `Cafe 2\t${E}/2\t${E}/menu/2`), row: 2, asks: [`${E}/1`, `${E}/menu/1`], heads: ["Website", "Menu"], codes: [`Cafe 1=${E}/1`, `Cafe 2=${E}/2`], last: [`Cafe 1=${E}/menu/1`, `Cafe 2=${E}/menu/2`] },
+  { is: "a menu and a website", list: rows("Name\tMenu\tWebsite", `Cafe\t${E}/menu\t${E}`), row: 2, asks: [`${E}/menu`, E], heads: ["Menu", "Website"], codes: [`Cafe=${E}/menu`], last: [`Cafe=${E}`] },
+  { is: "a website and a file", list: rows("Property,Website,Brochure PDF", `House,${E}/1,${E}/1.pdf`), row: 2, asks: [`${E}/1`, `${E}/1.pdf`], heads: ["Website", "Brochure PDF"], codes: [`House=${E}/1`], last: [`House=${E}/1.pdf`] },
+  { is: "a link and a form", list: rows("Name\tLink\tFeedback form", `Room 1\t${E}/1\t${E}/form`), row: 2, asks: [`${E}/1`, `${E}/form`], heads: ["Link", "Feedback form"], codes: [`Room 1=${E}/1`], last: [`Room 1=${E}/form`] },
+  { is: "a link and a review", list: rows("Name\tURL\tGoogle review", `Shop\t${E}/1\t${E}/review`), row: 2, asks: [`${E}/1`, `${E}/review`], heads: ["URL", "Google review"], codes: [`Shop=${E}/1`], last: [`Shop=${E}/review`] },
+  { is: "a link and a review (Arabic)", list: rows("الاسم\tالرابط\tالتقييم", `فرع 1\t${E}/1\t${E}/review`), row: 2, asks: [`${E}/1`, `${E}/review`], heads: ["الرابط", "التقييم"], codes: [`فرع 1=${E}/1`], last: [`فرع 1=${E}/review`] },
+  { is: "a site and a menu, and the name in no heading (Arabic)", list: rows("الفرع\tالموقع\tقائمة الطعام", `فرع 1\t${E}/1\t${E}/menu`), row: 2, asks: [`${E}/1`, `${E}/menu`], heads: ["الموقع", "قائمة الطعام"], codes: [`فرع 1=${E}/1`], last: [`فرع 1=${E}/menu`] },
+  { is: "a site before the name, and a menu", list: rows("الموقع\tالفرع\tقائمة الطعام", `${E}/1\tفرع 1\t${E}/menu`), row: 2, asks: [`${E}/1`, `${E}/menu`], heads: ["الموقع", "قائمة الطعام"], codes: [`فرع 1=${E}/1`], last: [`فرع 1=${E}/menu`] },
+  { is: "a link, a name, and a link", list: rows(`${E}/admin/1\tTable 1\t${E}/1`, `${E}/admin/2\tTable 2\t${E}/2`), row: 1, asks: [`${E}/admin/1`, `${E}/1`], codes: [`Table 1=${E}/admin/1`, `Table 2=${E}/admin/2`], last: [`Table 1=${E}/1`, `Table 2=${E}/2`] },
+  { is: "a website without https:// and a menu", list: rows("Name\tWebsite\tMenu", `Cafe\tcafe.example.com\t${E}/menu`), row: 2, asks: ["cafe.example.com", `${E}/menu`], heads: ["Website", "Menu"], codes: ["Cafe=https://cafe.example.com"], last: [`Cafe=${E}/menu`] },
+  { is: "a second link that some rows do not have", list: rows("Name\tWebsite\tMenu", `A\t${E}/a\t`, `B\t${E}/b\t${E}/menu/b`, `C\t${E}/c\t${E}/menu/c`), row: 3, asks: [`${E}/b`, `${E}/menu/b`], heads: ["Website", "Menu"], codes: [`A=${E}/a`, `B=${E}/b`, `C=${E}/c`], last: [`B=${E}/menu/b`, `C=${E}/menu/c`] },
+  { is: "a serial number and a picture", list: rows("Serial number\tPhoto", `SN-1\t${E}/1.jpg`), row: 2, asks: ["SN-1", `${E}/1.jpg`], heads: ["Serial number", "Photo"], codes: ["=SN-1"], last: [`SN-1=${E}/1.jpg`] },
+  { is: "two titles for a link", list: rows("Name\tWebsite\tMenu link", `Bar\t${E}\t${E}/menu`), row: 2, asks: [E, `${E}/menu`], heads: ["Website", "Menu link"], codes: [`Bar=${E}`], last: [`Bar=${E}/menu`] },
   { is: "an email with commas in its text", list: rows("Help,mailto:help@example.com?subject=Hello, room 5", "Shop,mailto:shop@example.com"), row: 1, asks: ["mailto:help@example.com?subject=Hello", "mailto:help@example.com?subject=Hello, room 5"], codes: ["Help=mailto:help@example.com?subject=Hello", "Shop=mailto:shop@example.com"], last: ["Help=mailto:help@example.com?subject=Hello, room 5", "Shop=mailto:shop@example.com"] },
   { is: "three columns with texts", list: rows("Printer\tSN-001\tFloor 2", "Scanner\tSN-002\tFloor 3"), row: 1, asks: ["Printer", "SN-001", "Floor 2"], codes: ["SN-001=Printer", "SN-002=Scanner"], last: ["Printer=Floor 2", "Scanner=Floor 3"] },
-  { is: "texts with a comma in some rows", list: rows("Ahmad, Sara", "Omar"), row: 1, asks: ["Ahmad, Sara", "Sara"], codes: ["=Ahmad, Sara", "=Omar"], last: ["Ahmad=Sara"], },
+  { is: "names and texts with commas", list: rows("Card 1, Happy birthday, Sara!", "Card 2, Congratulations, Omar, and good luck"), row: 1, asks: ["Card 1, Happy birthday, Sara!", "Happy birthday", "Happy birthday, Sara!"], codes: ["=Card 1, Happy birthday, Sara!", "=Card 2, Congratulations, Omar, and good luck"], last: ["Card 1=Happy birthday, Sara!", "Card 2=Congratulations, Omar, and good luck"] },
+  { is: "names and texts with the same number of commas (Arabic)", list: rows("غرفة 1، أهلًا بكم، كلمة السر 1234", "غرفة 2، أهلًا بكم، كلمة السر 5678"), row: 1, asks: ["غرفة 1", "أهلًا بكم", "أهلًا بكم، كلمة السر 1234", "كلمة السر 1234"], codes: ["أهلًا بكم=غرفة 1", "أهلًا بكم=غرفة 2"], last: ["غرفة 1=كلمة السر 1234", "غرفة 2=كلمة السر 5678"] },
+  { is: "a column that most rows do not have", list: rows("Printer\tSN-001\tFloor 2\tnew", "Scanner\tSN-002\tFloor 3\t", "Screen\tSN-003\tFloor 1\t"), row: 1, asks: ["Printer", "SN-001", "Floor 2"], codes: ["SN-001=Printer", "SN-002=Scanner", "SN-003=Screen"], last: ["Printer=Floor 2", "Scanner=Floor 3", "Screen=Floor 1"] },
+  { is: "texts with a comma in some rows", list: rows("Ali, Sara", "Omar"), row: 1, asks: ["Ali, Sara", "Sara"], codes: ["=Ali, Sara", "=Omar"], last: ["Ali=Sara"] },
   { is: "a text with a comma below two titles", list: rows("Name,Content", "Box,Keep dry, do not open", "Cup,Fragile"), row: 2, asks: ["Keep dry", "Keep dry, do not open"], codes: ["Box=Keep dry", "Cup=Fragile"], last: ["Box=Keep dry, do not open", "Cup=Fragile"] },
 ];
 
@@ -154,15 +201,21 @@ describe("lists with one meaning", () => {
 });
 
 describe("lists with a question", () => {
-  it.each(ASKS.filter(({ asks }) => asks))("$is", ({ list, codes, last, asks, row }) => {
+  it.each(ASKS.filter(({ asks }) => asks))("$is", ({ list, codes, last, asks, heads, row }) => {
     const { question } = readList(list);
     expect(question?.options.map(({ examples }) => examples[0].content)).toEqual(asks);
     expect(question?.rows.map(({ number }) => number)).toEqual([row]);
+    expect(question?.options.map(({ heading }) => heading)).toEqual(heads ?? asks?.map(() => ""));
     expect(question?.answer).toBe(-1);
     const answers = question!.options.map(({ reading }) => readList(list, { answer: reading }));
     expect(answers.map((read) => read.question?.answer)).toEqual(answers.map((_, index) => index));
     expect(show(answers[0])).toEqual(codes);
     expect(show(answers.at(-1)!)).toEqual(last);
+  });
+
+  it("has a content in each answer when no row has all of them", () => {
+    const { question } = readList(rows("Red\tSmall\t", "Blue\t\tCotton", "\tLarge\tSilk"));
+    expect(question?.options.map(({ examples }) => examples.map(({ content }) => content))).toEqual([["Red"], ["Small"]]);
   });
 
   it("shows two rows when one row does not separate the choices", () => {
@@ -201,6 +254,7 @@ describe("lists of all kinds, without quotes", () => {
     words: (i: number) => `Floor ${i}`,
     some: (i: number) => (i % 2 ? "Lobby" : ""),
     file: (i: number) => `photo${i}.jpg`,
+    page: (i: number) => `https://shop.example.com/${i}`,
   };
   const names = {
     usual: (i: number) => `Table ${i}`,
@@ -237,6 +291,7 @@ describe("lists of all kinds, without quotes", () => {
               // The user must see the difference between the choices.
               const shown = read.question?.options.map(({ examples }) => examples.map(({ content }) => content).join("\n")) ?? [];
               if (new Set(shown).size < shown.length) expect.fail(`${list}\n${shown.join("\n")}`);
+              if (shown.some((contents) => /^\n|^$/.test(contents))) expect.fail(`No content:\n${list}`);
             }
           }
         }

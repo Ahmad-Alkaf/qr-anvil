@@ -1,13 +1,14 @@
 import { Link2, PencilLine } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useAccount } from "@/components/ar/use-account";
+import { getContrast } from "@/lib/ar/colors";
 import { getLevel } from "@/lib/bulk/code-files";
 import { getMaxBytes, getSquareCount, isWideEnough } from "@/lib/bulk/code-size";
-import type { CodeDesign } from "@/lib/bulk/draw-code";
+import { MIN_READABLE_CONTRAST, type CodeDesign } from "@/lib/bulk/draw-code";
 import type { BulkWork } from "@/lib/bulk/draft";
 import { checkEntries, getRowRanges } from "@/lib/bulk/editable-codes";
 import type { CodeEntry } from "@/lib/bulk/labels";
-import { readList, type ListRow } from "@/lib/bulk/list";
+import { readList, type ListRow, type SameNameChoice } from "@/lib/bulk/list";
 import {
   DEFAULT_SHEET_ID,
   getLabelParts,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/bulk/sheet";
 import type { BulkText } from "@/lib/bulk/text";
 import { cn } from "@/lib/utils";
-import { CodeRows, type RowState } from "./code-rows";
+import { CodeRows, type RowCode, type RowState } from "./code-rows";
 import { DesignFields, useListLogo } from "./design-fields";
 import { EditablePanel } from "./editable-panel";
 import { FilesPanel } from "./files-panel";
@@ -35,6 +36,9 @@ import { useFiles, type CheckedEntries, type FileKind } from "./use-files";
 const MAX_LABELS = 3000;
 
 const NO_ROWS: readonly ListRow[] = [];
+
+/** The page puts the element in view, and a screen reader reads it. */
+const focusNode = (node: HTMLElement | null) => node?.focus();
 
 const toNormalEntry = (row: ListRow): CodeEntry => ({ row, data: row.content, shortLink: null });
 
@@ -73,7 +77,7 @@ export function BulkTool({ text }: { text: BulkText }) {
     if (canScroll) document.getElementById(MODE_ID)?.scrollIntoView({ block: "start" });
   }, [canScroll]);
 
-  const codes = useEditableCodes(account, work.isEditable, rows);
+  const codes = useEditableCodes(account, work.isEditable, rows, work.choices.sameNames);
   const isSignedIn = account.state === "signed-in";
   const editableEntries = isSignedIn && codes.isLoaded ? codes.entries : [];
   const normalEntries = useMemo(() => rows.map(toNormalEntry), [rows]);
@@ -109,6 +113,12 @@ export function BulkTool({ text }: { text: BulkText }) {
     await codes.create(design);
   };
 
+  const chooseSameNames = (choice: SameNameChoice) => {
+    const chosen = codes.sameNames.map(({ row }) => [row.key, choice]);
+    const sameNames = { ...work.choices.sameNames, ...Object.fromEntries(chosen) };
+    update({ choices: { ...work.choices, sameNames } });
+  };
+
   /** The codes for a file. The user can delete a Tracked code on another page,
    * so the page asks the account again. */
   const getEntries = async (): Promise<CheckedEntries> => {
@@ -136,8 +146,14 @@ export function BulkTool({ text }: { text: BulkText }) {
   const getRowState = (row: ListRow): RowState => {
     const has = (group: readonly ListRow[]) => group.includes(row);
     if (has(codes.normal)) return "normal";
+    if (has(codes.undecided)) return "undecided";
     if (has(codes.ready)) return "ready";
     return has(codes.refused) ? "refused" : "waiting";
+  };
+
+  const getRowCode = (row: ListRow): RowCode => {
+    const same = codes.sameNames.find((item) => item.row === row);
+    return { state: getRowState(row), opened: same?.choice === "present" ? same.present : row };
   };
 
   /** Why the list has no codes. */
@@ -147,16 +163,36 @@ export function BulkTool({ text }: { text: BulkText }) {
       ? text.files.noCodes
       : text.files.empty;
   const missing = codes.open.length + codes.refused.length;
-  const isIncomplete = work.isEditable && entries.length > 0 && missing > 0;
+  const undecided = codes.undecided.length;
+  const isIncomplete = work.isEditable && entries.length > 0 && missing + undecided > 0;
+  const isReadable = getContrast(work.color, "#ffffff") >= MIN_READABLE_CONTRAST;
+  /** Why the page can make no file. */
+  const problem =
+    rows.length === 0
+      ? noRows
+      : entries.length === 0
+        ? undecided > 0
+          ? text.editable.filesNeedChoice
+          : text.editable.filesNeedCodes
+        : isReadable
+          ? undefined
+          : text.files.needColor;
   const hasTooManyLabels = labelCount > MAX_LABELS;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="min-w-0 space-y-5">
         <Step number={1} title={text.list.label}>
-          <p role="status" className={isRemoved ? "mb-3 text-sm leading-6 text-amber-300" : "hidden"}>
-            {isRemoved && text.list.removed}
-          </p>
+          {isRemoved && (
+            <p
+              // The user can be at another step when the list goes away.
+              ref={focusNode}
+              tabIndex={-1}
+              className="mb-3 scroll-mt-32 text-sm leading-6 text-amber-300 outline-none"
+            >
+              {text.list.removed}
+            </p>
+          )}
           <ListInput
             // The next user must not get the list of the "Undo" button.
             key={visitNumber}
@@ -178,7 +214,7 @@ export function BulkTool({ text }: { text: BulkText }) {
           <CodeRows
             text={text}
             rows={rows}
-            getState={work.isEditable && isSignedIn && codes.isLoaded ? getRowState : null}
+            getCode={work.isEditable && isSignedIn && codes.isLoaded ? getRowCode : null}
           />
         </Step>
 
@@ -197,6 +233,7 @@ export function BulkTool({ text }: { text: BulkText }) {
               codes={codes}
               canCreate={!logoFile.isPreparing}
               onCreate={() => void createEditable()}
+              onChooseSameNames={chooseSameNames}
             />
           )}
         </Step>
@@ -244,12 +281,7 @@ export function BulkTool({ text }: { text: BulkText }) {
             pageCount={getPageCount(sheet, labelCount)}
             format={work.format}
             problem={{
-              all:
-                rows.length === 0
-                  ? noRows
-                  : entries.length === 0
-                    ? text.editable.filesNeedCodes
-                    : undefined,
+              all: problem,
               sheet: hasTooManyLabels ? text.files.tooManyLabels(MAX_LABELS) : undefined,
             }}
             isWaiting={logoFile.isPreparing || codes.run !== null}
@@ -258,7 +290,7 @@ export function BulkTool({ text }: { text: BulkText }) {
           />
           {isIncomplete && (
             <p className="mt-3 text-sm leading-6 text-amber-300">
-              {text.editable.filesHaveOnly(entries.length, missing)}
+              {text.editable.filesHaveOnly(entries.length, missing, undecided)}
             </p>
           )}
         </Step>

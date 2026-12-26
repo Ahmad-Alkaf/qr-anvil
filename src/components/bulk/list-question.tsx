@@ -15,7 +15,7 @@ export function ListQuestion({ text, question, onAnswer }: ListQuestionProps) {
   const t = text.question;
   const { isLink, options, answer, rows } = question;
   const same = rows.map((_, row) =>
-    getSameStart(options.map(({ examples }) => examples[row].content)),
+    getSameStart(options.map(({ examples }) => examples[row].content).filter(Boolean)),
   );
   return (
     <fieldset className="rounded-xl border-2 border-amber-400/60 p-4">
@@ -33,7 +33,7 @@ export function ListQuestion({ text, question, onAnswer }: ListQuestionProps) {
         ))}
       </p>
       <div className="mt-3 space-y-2">
-        {options.map(({ reading, examples }, index) => (
+        {options.map(({ reading, heading, examples }, index) => (
           <label
             key={index}
             className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-gray-700 px-4 py-3 text-sm leading-6 text-gray-300 transition-colors hover:border-gray-500 has-[:checked]:border-primary-light has-[:checked]:bg-primary/10 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary-light"
@@ -46,31 +46,41 @@ export function ListQuestion({ text, question, onAnswer }: ListQuestionProps) {
               className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-primary outline-none"
             />
             <span className="min-w-0 space-y-2">
-              {examples.map(({ name, content }, row) => (
-                <span key={row} className="block">
-                  <bdi
-                    dir={isLink ? "ltr" : "auto"}
-                    className="block text-base text-white wrap-anywhere"
-                  >
-                    {content.slice(0, same[row])}
-                    <strong className="font-bold text-amber-300">{content.slice(same[row])}</strong>
-                  </bdi>
-                  <span className="block wrap-anywhere">
-                    {name ? (
-                      <>
-                        {t.name} <bdi>{name}</bdi>
-                      </>
-                    ) : (
-                      text.rows.noName
-                    )}
-                  </span>
-                </span>
-              ))}
+              {heading && (
+                <bdi className="block text-base font-semibold text-white wrap-anywhere">{heading}</bdi>
+              )}
+              {examples.map(
+                ({ name, content }, row) =>
+                  content && (
+                    <span key={row} className="block">
+                      <bdi
+                        dir={isLink ? "ltr" : "auto"}
+                        className="block text-base text-white wrap-anywhere"
+                      >
+                        {content.slice(0, same[row])}
+                        <strong className="font-bold text-amber-300">
+                          {content.slice(same[row])}
+                        </strong>
+                      </bdi>
+                      <span className="block wrap-anywhere">
+                        {name ? (
+                          <>
+                            {t.name} <bdi>{name}</bdi>
+                          </>
+                        ) : (
+                          text.rows.noName
+                        )}
+                      </span>
+                    </span>
+                  ),
+              )}
             </span>
           </label>
         ))}
       </div>
-      <p className="mt-3 text-sm leading-6 text-gray-300">{t.help}</p>
+      <p className="mt-3 text-sm leading-6 text-gray-300">
+        {t.help} {t.noAnswer}
+      </p>
     </fieldset>
   );
 }

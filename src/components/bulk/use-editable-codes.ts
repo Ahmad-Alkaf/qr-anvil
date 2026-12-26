@@ -11,11 +11,11 @@ import {
   type AccountCodes,
   type StopCause,
 } from "@/lib/bulk/editable-codes";
-import type { ListRow } from "@/lib/bulk/list";
+import type { ListRow, SameNameChoice } from "@/lib/bulk/list";
 
 const REFRESH_MS = 60_000;
 
-const NO_CODES: AccountCodes = { remaining: 0, shortLinks: new Map() };
+const NO_CODES: AccountCodes = { remaining: 0, shortLinks: new Map(), links: new Map() };
 
 /** Everything that belongs to one user. */
 interface UserState {
@@ -39,11 +39,13 @@ const getNewState = (userId: string): UserState => ({
 });
 
 /** The editable codes of the list: what the account has, and the work that
- * makes the others. `isActive` is false while the user wants normal codes. */
+ * makes the others. `isActive` is false while the user wants normal codes.
+ * `choices` are for the rows with the name of another code. */
 export function useEditableCodes(
   { userId }: Account,
   isActive: boolean,
   rows: readonly ListRow[],
+  choices?: Readonly<Record<string, SameNameChoice>>,
 ) {
   const [stored, setStored] = useState<UserState | null>(null);
   const state = userId ? (stored?.userId === userId ? stored : getNewState(userId)) : null;
@@ -83,8 +85,9 @@ export function useEditableCodes(
 
   const codes = state?.codes ?? NO_CODES;
   const refused = state?.refused;
-  const { waiting, ...editable } = getEditableState(rows, codes.shortLinks);
-  const open = waiting.filter(({ key }) => !refused?.has(key));
+  const { waiting, ...editable } = getEditableState(rows, codes, choices);
+  const isOpen = ({ key }: ListRow) => !refused?.has(key);
+  const open = waiting.filter(isOpen);
   const possible = Math.min(open.length, codes.remaining ?? Infinity);
   const isRunning = Boolean(state?.run);
   const isLimited = Boolean(state?.codes) && possible < open.length;
@@ -119,10 +122,9 @@ export function useEditableCodes(
         change(userId, () => ({ isFailed: true }));
         return;
       }
-      const next = getEditableState(open, account.shortLinks).waiting.slice(
-        0,
-        account.remaining ?? undefined,
-      );
+      const next = getEditableState(rows, account, choices)
+        .waiting.filter(isOpen)
+        .slice(0, account.remaining ?? undefined);
       change(userId, () => ({
         codes: account,
         isFailed: false,
@@ -134,6 +136,7 @@ export function useEditableCodes(
         (row, shortLink) =>
           change(userId, (current) => ({
             codes: current.codes && {
+              ...current.codes,
               remaining: current.codes.remaining && current.codes.remaining - 1,
               shortLinks: new Map(current.codes.shortLinks).set(row.key, shortLink),
             },

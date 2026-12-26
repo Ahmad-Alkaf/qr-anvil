@@ -48,20 +48,33 @@ export interface Table {
   hasAddresses: boolean;
 }
 
+/** "Device name" and "اسم الجهاز". */
+const NAME_WORD =
+  /(?:^|[^a-z])names?(?:$|[^a-z])|(?:^|\s)(?:ال)?(?:[اإ]سم|[أا]سماء)(?:$|\s)/i;
+/** The name of a user, an email address, or a file is not the one of the row. */
+const OTHER_NAME =
+  /(?:^|[^a-z])(?:user|e-?mail|file)[\s_-]names?|سم\s(?:ال)?(?:مستخدم|بريد|ملف)/i;
 /** The usual words for the heading of a column. */
-export const NAME_HEADINGS =
-  /^(?:name|names|label|labels|title|room|table|device|item|product|location|الاسم|اسم|الأسماء|العنوان|عنوان|الغرفة|الطاولة|الجهاز|المنتج|الموقع)$/i;
+const NAME_HEADINGS =
+  /^(?:labels?|title|room|table|device|item|product|العنوان|عنوان|الغرفة|الطاولة|الجهاز|المنتج)$/i;
 const CONTENT_HEADINGS =
   /^(?:url|urls|link|links|web ?site|address|web ?address|text|content|contents|data|value|code|serial(?: (?:number|no\.?))?|qr(?: code)?|الرابط|رابط|الروابط|الموقع الإلكتروني|النص|نص|المحتوى|محتوى|الرقم التسلسلي|الكود)$/i;
 /** The heading of a column that has only links. */
 export const LINK_HEADING =
   /^(?:url|urls|link|links|web ?site|web ?address|الرابط|رابط|الروابط|الموقع الإلكتروني)$/i;
-/** A heading that can also be the one of the link for the code. */
-const LINK_HEADINGS = /link|ur[il]|web|site|page|address|\bqr|رابط|روابط|موقع|صفحة/i;
+/** A column of pictures is not the page that a code opens. */
+const PICTURE_HEADING =
+  /(?:^|[^a-z])(?:image|photo|picture|logo)s?(?:$|[^a-z])|صور|شعار/i;
 
 /** More choices do not help the user. */
 const MAX_COLUMNS_TO_ASK = 5;
 const MAX_MIDDLE_ENDS = 2;
+
+/** How sure the heading tells that its column has the names: 2, 1, or 0. */
+export function getNameRank(heading: string): number {
+  if (NAME_WORD.test(heading) && !OTHER_NAME.test(heading)) return 2;
+  return NAME_HEADINGS.test(heading) ? 1 : 0;
+}
 
 /** All meanings that the list does not exclude, with the strict reading of a
  * table first. The page looks at the first `maxRows` rows. */
@@ -112,9 +125,9 @@ function isHeading([first, ...others]: Row[]): boolean {
   const titles = first.cells.map(({ value }) => value).filter(Boolean);
   if (titles.some((title) => CONTENT_HEADINGS.test(title))) return true;
   const linkCount = others.filter(({ addresses }) => addresses.some(Boolean)).length;
-  // A first row with a serial number is not a heading.
+  // A first row with a serial number or an email address is not a heading.
   return (
-    titles.length > 1 && linkCount * 2 > others.length && !titles.some((title) => /\d/.test(title))
+    titles.length > 1 && linkCount * 2 > others.length && !titles.some((title) => /[\d@]/.test(title))
   );
 }
 
@@ -183,7 +196,7 @@ function getSeparators(text: string, getTable: (separator: Separator) => Table):
 }
 
 /** The columns that can be the content of the codes. */
-function getContentColumns({ heading, body }: Table, columnCount: number): number[] {
+function getContentColumns({ separator, heading, body }: Table, columnCount: number): number[] {
   const indexes = Array.from({ length: columnCount }, (_, index) => index);
   const headings = indexes.map((index) => heading?.cells[index]?.value ?? "");
   const found = body.flatMap(({ addresses }) => addresses.filter((address) => address !== null));
@@ -191,46 +204,47 @@ function getContentColumns({ heading, body }: Table, columnCount: number): numbe
   const hasOwn = found.some(({ name }) => !name);
   // Next to full links, "blue.html" is not a link, but "example.com/1" is one.
   // A name and a link in one cell is usual only in a list of such cells.
-  const isLink = (address: FoundAddress | null | undefined) =>
-    address &&
-    (!hasFull || address.isFull || /^www\.|^[^/]+\.[a-z]{2,}\/./i.test(address.address)) &&
-    (!hasOwn || !address.name);
-  const counts = indexes.map(
-    (index) => body.filter(({ addresses }) => isLink(addresses[index])).length,
-  );
+  const isLink = ({ addresses }: Row, index: number) => {
+    const address = addresses[index];
+    return (
+      address &&
+      (!hasFull ||
+        address.isFull ||
+        LINK_HEADING.test(headings[index]) ||
+        /^www\.|^[^/]+\.[a-z]{2,}\/./i.test(address.address)) &&
+      (!hasOwn || !address.name)
+    );
+  };
+  const counts = indexes.map((index) => body.filter((row) => isLink(row, index)).length);
   const most = Math.max(...counts);
   if (most > 0) {
     const best = counts.indexOf(most);
     // A row with one more comma has its link in another column. A second column
     // with links has them next to the first ones.
     const isSecond = (index: number) =>
-      body.filter(({ addresses }) => isLink(addresses[index]) && isLink(addresses[best])).length * 2 >=
-      most;
+      body.filter((row) => isLink(row, index) && isLink(row, best)).length * 2 >= most;
     const columns = indexes.filter((index) => index === best || isSecond(index));
-    const named = columns.filter((index) => CONTENT_HEADINGS.test(headings[index]));
-    const isNamed =
-      named.length === 1 &&
-      columns.every(
-        (index) => index === named[0] || (headings[index] && !LINK_HEADINGS.test(headings[index])),
-      );
-    if (isNamed) return named;
+    const pages = columns.filter((index) => !PICTURE_HEADING.test(headings[index]));
+    if (pages.length > 0) return pages;
     // "Serial number | Photo": the links are perhaps not for the codes.
     const texts = indexes.filter(
       (index) => !columns.includes(index) && CONTENT_HEADINGS.test(headings[index]),
     );
-    const isOther = columns.every(
-      (index) => headings[index] && !LINK_HEADINGS.test(headings[index]),
-    );
-    return isOther ? [...texts, ...columns] : columns;
+    return [...texts, ...columns];
   }
 
   // Only texts. The usual sequence is the name and then the text.
   const named = indexes.filter((index) => CONTENT_HEADINGS.test(headings[index]));
   if (named.length === 1) return named;
   if (columnCount < 3) return [columnCount - 1];
-  return indexes
-    .filter((index) => !NAME_HEADINGS.test(headings[index]))
-    .slice(0, MAX_COLUMNS_TO_ASK);
+  // Rows with different numbers of cells: the texts have the separator in them.
+  if (!heading && separator !== "tab" && getUsualCount(body).share <= 0.5) return [1];
+  const columns = indexes.filter(
+    (index) =>
+      getNameRank(headings[index]) === 0 &&
+      body.filter(({ cells }) => cells[index]?.value).length * 2 > body.length,
+  );
+  return columns.length > 0 ? columns.slice(0, MAX_COLUMNS_TO_ASK) : [1];
 }
 
 /** The number of cells after the content that can be more of it. */
@@ -261,11 +275,16 @@ function getEnds({ separator, heading, body }: Table, column: number): Reading["
   const open = rows.map((row) => getOpenCount(row, column, separator));
   if (open.every((count) => count === 0)) return ["all"];
 
-  const columnCount = heading?.cells.length ?? (isTexts ? getUsualCount(body).count : null);
-  if (columnCount !== null) {
+  if (isTexts) {
+    // "Card 1, Happy birthday, Sara!": the first cell is the name, and the rest
+    // can be the text.
+    return column === (heading ? heading.cells.length - 1 : 1) ? ["all", 0] : ["all"];
+  }
+
+  if (heading) {
+    const columnCount = heading.cells.length;
     if (rows.every(({ cells }) => cells.length <= columnCount)) return ["all"];
     const after = Math.max(0, columnCount - column - 1);
-    if (isTexts) return after === 0 ? ["all", 0] : ["all"];
     // The link is the last column, and each row has more cells than the heading.
     const isAlwaysMore =
       after === 0 &&

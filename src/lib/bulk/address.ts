@@ -1,3 +1,4 @@
+import { toLatinDigits } from "@/lib/ar/input";
 import { parseLink } from "@/lib/ar/link";
 
 /** A link that starts with its scheme, also one of an app. */
@@ -58,7 +59,8 @@ const HAS_PAGE = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+[/?#]|^[^/?#:]+[/?#]/i;
 /** A percent sign in a link has two hexadecimal digits after it. */
 const NOT_IN_LINK = /[\s"<>\\^`{|}]|%(?![0-9a-f]{2})/i;
 const EMAIL = /^[^\s@/?#=&]+@[^\s@/?#=&]+\.[a-z]{2,}$/i;
-const DATE = /^\d{1,2}\/\d{1,2}\/(?:\d{2}|\d{4})$/;
+/** "12/05/2026", "2026/05/12", and "2026-05-12". */
+const DATE = /^(?:\d{1,2}\/\d{1,2}\/(?:\d{2}|\d{4})|\d{4}([/-])\d{1,2}\1\d{1,2})$/;
 const PRICE = /^\p{Sc}\d|\d\p{Sc}$/u;
 /** More digits, a pause, or an extension of a phone number. */
 const MORE_OF_CALL = /^(?:[\d*#pw+().-]*|(?:ext|isub|phone-context)=\S+)$/i;
@@ -78,8 +80,9 @@ export function canContinue(address: string, next: string): boolean {
     HAS_PAGE.test(address) &&
     !NOT_IN_LINK.test(next) &&
     !FULL_LINK.test(next) &&
+    !PHONE_CODE.test(next) &&
     !EMAIL.test(next) &&
-    !DATE.test(next) &&
+    !DATE.test(toLatinDigits(next)) &&
     !PRICE.test(next)
   );
 }

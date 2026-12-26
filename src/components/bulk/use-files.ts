@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isLoadError } from "@/lib/ar/messages";
 import {
   downloadCancelsRequests,
   postInBackground,
@@ -90,7 +91,7 @@ export function useFiles(text: BulkText) {
         stop = { cause: signal.reason === "changed" ? "changed" : "canceled" };
       } else {
         console.error("The file of the list was not made:", error);
-        stop = { cause: "failed" };
+        stop = { cause: isLoadError(error) ? "offline" : "failed" };
       }
     }
     controller.current = null;

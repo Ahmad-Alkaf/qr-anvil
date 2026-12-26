@@ -10,6 +10,7 @@ import {
   type BulkWork,
 } from "@/lib/bulk/draft";
 import {
+  checkEntries,
   createCodes,
   createRowCode,
   getEditableState,
@@ -17,7 +18,7 @@ import {
   loadAccountCodes,
   runAlone,
 } from "@/lib/bulk/editable-codes";
-import { readList } from "@/lib/bulk/list";
+import { getRowKey, readList } from "@/lib/bulk/list";
 import { SITE_URL } from "@/lib/constants";
 import { trackedActivationSchema } from "@/lib/qr";
 import { memoryStorage } from "./helpers/memory-storage";
@@ -27,6 +28,16 @@ const DESIGN = { color: "#1d4ed8", logo: null };
 function getRows(count: number) {
   const text = Array.from({ length: count }, (_, i) => `Row ${i + 1}\thttps://example.com/${i + 1}`);
   return readList(text.join("\n")).rows;
+}
+
+/** An account with these codes, the newest one first. */
+function getAccount(...codes: [name: string, link: string][]) {
+  const links = new Map<string, string[]>();
+  for (const [name, link] of codes) links.set(name, [...(links.get(name) ?? []), link]);
+  return {
+    links,
+    shortLinks: new Map(codes.map(([name, link], i) => [getRowKey(name, link), `https://qr-anvil.com/r/${i + 1}`])),
+  };
 }
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -56,11 +67,12 @@ describe("loadAccountCodes", () => {
         ],
       }),
     );
-    const { remaining, shortLinks } = await loadAccountCodes();
-    expect(remaining).toBe(12);
-    const { ready, waiting, entries } = getEditableState(rows, shortLinks);
+    const account = await loadAccountCodes();
+    expect(account.remaining).toBe(12);
+    expect(account.links.get("Table 1")).toEqual(["https://example.com/1", "https://example.com/9"]);
+    const { ready, undecided, entries } = getEditableState(rows, account);
     expect(ready.map(({ number }) => number)).toEqual([1, 3, 4]);
-    expect(waiting.map(({ number }) => number)).toEqual([2]);
+    expect(undecided.map(({ number }) => number)).toEqual([2]);
     expect(entries.map(({ data }) => data)).toEqual([
       "https://qr-anvil.com/r/old",
       "https://qr-anvil.com/r/ar",
@@ -84,10 +96,59 @@ describe("getEditableState", () => {
     });
     // A code that opens its own short link never ends.
     rows[1].content = `${SITE_URL}/r/abc`;
-    const { normal, waiting, entries } = getEditableState(rows, new Map());
+    const { normal, waiting, entries } = getEditableState(rows, getAccount());
     expect(waiting.map(({ name }) => name)).toEqual(["C"]);
     expect(normal.map(({ name }) => name)).toEqual(["A", "B"]);
     expect(entries.map(({ data }) => data)).toEqual(["SN-1", `${SITE_URL}/r/abc`]);
+  });
+});
+
+describe("rows with the name of another code", () => {
+  const { rows } = readList("Locker 5\texample.com/new\nLocker 6\texample.com/6\n\texample.com/7");
+  const account = getAccount(
+    ["Locker 5", "https://example.com/newest"],
+    ["Locker 5", "https://example.com/old"],
+    ["", "https://example.com/other"],
+  );
+  const names = (list: { name: string }[]) => list.map(({ name }) => name);
+
+  it("have no code before the user chooses", () => {
+    const state = getEditableState(rows, account);
+    expect(names(state.undecided)).toEqual(["Locker 5"]);
+    expect(names(state.waiting)).toEqual(["Locker 6", ""]);
+    expect(state.ready).toEqual([]);
+    expect(state.entries).toEqual([]);
+    expect(state.sameNames).toMatchObject([
+      { row: rows[0], present: { content: "https://example.com/newest" }, count: 2, choice: null },
+    ]);
+  });
+
+  it("use the newest code of the account, with its link", () => {
+    const state = getEditableState(rows, account, { [rows[0].key]: "present" });
+    expect(names(state.ready)).toEqual(["Locker 5"]);
+    expect(state.undecided).toEqual([]);
+    expect(state.entries).toMatchObject([
+      { row: { name: "Locker 5", content: "https://example.com/newest" }, data: "https://qr-anvil.com/r/1" },
+    ]);
+    // The check before a file knows this code.
+    expect(checkEntries(state.entries, account.shortLinks).lost).toEqual([]);
+    const { lost } = checkEntries(state.entries, new Map());
+    expect(getRowRanges(rows, lost)).toEqual(["1"]);
+  });
+
+  it("wait for a new code when the user wants one", () => {
+    const choices = { [rows[0].key]: "new" } as const;
+    const state = getEditableState(rows, account, choices);
+    expect(names(state.waiting)).toEqual(["Locker 5", "Locker 6", ""]);
+    expect(state.entries).toEqual([]);
+    const later = getAccount(["Locker 5", "https://example.com/new"], ["Locker 5", "https://example.com/old"]);
+    expect(getEditableState(rows, later, choices)).toMatchObject({ ready: [rows[0]], sameNames: [] });
+  });
+
+  it("are not two rows of the same list", () => {
+    const list = readList("Lobby\texample.com/a\nLobby\texample.com/b").rows;
+    const state = getEditableState(list, getAccount(["Lobby", "https://example.com/a"]));
+    expect(state).toMatchObject({ ready: [list[0]], waiting: [list[1]], sameNames: [] });
   });
 });
 

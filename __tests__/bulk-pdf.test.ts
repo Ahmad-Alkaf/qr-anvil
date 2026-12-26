@@ -78,6 +78,18 @@ describe("makeSheetPdf", () => {
     expect(pdf.getTitle()).toBe("Labels");
   });
 
+  it("does not wait for a timer when another tab is in front", async () => {
+    const setTimeout = vi.spyOn(globalThis, "setTimeout");
+    await make({ copies: 20 });
+    expect(setTimeout).toHaveBeenCalled();
+    setTimeout.mockClear();
+    vi.stubGlobal("document", { ...document, visibilityState: "hidden" });
+    const { pdf } = await make({ copies: 20 });
+    expect(setTimeout).not.toHaveBeenCalled();
+    expect(pdf.getPageCount()).toBe(24);
+    setTimeout.mockRestore();
+  });
+
   it("tells the print program not to change the size", async () => {
     const { pdf } = await make();
     expect(pdf.catalog.getViewerPreferences()?.getPrintScaling()).toBe("None");

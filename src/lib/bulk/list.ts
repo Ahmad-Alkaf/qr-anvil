@@ -2,10 +2,10 @@ import { parseLink, toReadableAddress } from "@/lib/ar/link";
 import { findAddress, isPhoneCode, looksLikeWrongLink } from "./address";
 import {
   applyReading,
+  getNameRank,
   getReadings,
   getUsualCount,
   LINK_HEADING,
-  NAME_HEADINGS,
   type FixedChoices,
   type Reading,
   type Table,
@@ -58,8 +58,8 @@ export interface RowPlace {
 
 export interface WrongRow extends RowPlace {
   problem: RowProblem;
-  /** What the user wrote, in one line. */
-  text: string;
+  /** What the user wrote, each cell in one line. */
+  cells: string[];
   /** The number of the first row, for a repeated row. */
   sameAs?: number;
   /** The text for `ListChoices.texts`, when the user can accept it. */
@@ -82,7 +82,12 @@ export interface ListChoices extends FixedChoices {
   answer?: Reading;
   /** The texts that the user accepts in a list of links. */
   texts?: string[];
+  /** For the rows with the name of another Tracked code, by `ListRow.key`. */
+  sameNames?: Record<string, SameNameChoice>;
 }
+
+/** The code of the account, or a new one with the link of the list. */
+export type SameNameChoice = "present" | "new";
 
 /** The list has more than one meaning, and the user knows the correct one. */
 export interface ListQuestion {
@@ -90,8 +95,13 @@ export interface ListQuestion {
    * between all choices. */
   rows: { number: number; text: string }[];
   isLink: boolean;
-  /** `examples` has the code of each row in `rows`. */
-  options: { reading: Reading; examples: { name: string; content: string }[] }[];
+  options: {
+    reading: Reading;
+    /** The heading of its column, when the columns are the difference. */
+    heading: string;
+    /** The code of each row in `rows`. Only the first one always has a content. */
+    examples: { name: string; content: string }[];
+  }[];
   /** The place of the answer in `options`, or -1. */
   answer: number;
 }
@@ -110,14 +120,16 @@ export interface ReadList {
   hasHeading: boolean;
   /** The first row can be a heading. */
   mayHaveHeading: boolean;
-  /** The text of the first row, which can be a heading. */
-  firstRow: string;
+  /** The cells of the first row, which can be a heading. */
+  firstRow: string[];
   /** Rows such as "example.com/menu", also when they stay a text. */
   bareLinkCount: number;
   /** All rows with content, also those above the limit. */
   totalCount: number;
   /** Rows with the name of an earlier row and another content. */
   sameNameCount: number;
+  /** The text that all codes have: probably a word with a link behind it. */
+  sameText: string | null;
 }
 
 /** The page asks one question with a small number of choices. */
@@ -145,15 +157,25 @@ export function readList(
   const linkedRows = view.rows.filter(
     (_, index) => table.body[index].addresses[reading.contentColumn],
   );
-  const textCount = contents.filter((read) => "isLink" in read && isText(read)).length;
   const heading = table.heading?.cells[reading.contentColumn]?.value ?? "";
-  const hasLinks = linkedRows.length > textCount || LINK_HEADING.test(heading);
+  // A text next to a link is perhaps an error, so the user must accept it.
+  const hasLinks =
+    LINK_HEADING.test(heading) ||
+    table.body.some(({ addresses }) => {
+      const address = addresses[reading.contentColumn];
+      return address && (address.isFull || choices.addHttps !== false);
+    });
   const usualCount =
     table.heading?.cells.length ??
     getUsualCount(linkedRows.length > 0 ? linkedRows : view.rows).count;
   // The answer of the user tells where a text ends.
   const isEndSure =
-    !table.hasAddresses && question?.options.some((option) => option.reading.cellsAfter !== "all");
+    !table.hasAddresses &&
+    question?.options.some(
+      (option) =>
+        option.reading.contentColumn === reading.contentColumn &&
+        option.reading.cellsAfter !== reading.cellsAfter,
+    );
 
   const rows: ListRow[] = [];
   const wrongRows: WrongRow[] = [];
@@ -165,7 +187,7 @@ export function readList(
   for (const [index, row] of table.body.slice(0, MAX_ROWS).entries()) {
     const read = contents[index];
     const wrong = (problem: RowProblem, more?: Pick<WrongRow, "sameAs" | "acceptable">) =>
-      wrongRows.push({ ...getPlace(row), problem, text: getRowText(row), ...more });
+      wrongRows.push({ ...getPlace(row), problem, cells: getShownCells(row), ...more });
 
     const hasLink = "isLink" in read && read.isLink;
     const hasLinkElsewhere = row.addresses.some(
@@ -228,14 +250,22 @@ export function readList(
     contentColumn: reading.contentColumn,
     hasHeading: table.heading !== null,
     mayHaveHeading: mayHaveHeading(allCells),
-    firstRow: allRows[0] ? getRowText(allRows[0]) : "",
+    firstRow: allRows[0] ? getShownCells(allRows[0]) : [],
     bareLinkCount,
     totalCount:
       allRows.length < MAX_READ_ROWS
         ? table.body.length
         : splitRows(text, reading.separator).length - (table.heading ? 1 : 0),
     sameNameCount,
+    sameText: getSameText(rows),
   };
+}
+
+/** The first row can be a heading that the page does not know. */
+function getSameText(rows: ListRow[]): string | null {
+  if (rows.length < 2 || !rows.every(isText)) return null;
+  const [text, ...others] = new Set(rows.slice(rows.length > 2 ? 1 : 0).map(({ content }) => content));
+  return others.length === 0 ? text : null;
 }
 
 interface RowCells {
@@ -268,21 +298,31 @@ function getView(text: string, table: Table, reading: Reading, choices: ListChoi
   );
   // An empty column after the last separator is not a column of the user.
   while (columns.length > 1 && !columns.at(-1)) columns.pop();
-  const nameColumn = getNameColumn(columns, headings, reading.contentColumn, choices.nameColumn);
+  const nameColumn = getNameColumn(rows, columns, headings, reading, choices.nameColumn);
   const cells = rows.map((row) => getNameAndContent(row, nameColumn, reading.contentColumn));
   return { table, reading, nameColumn, columns, rows, cells };
 }
 
 function getNameColumn(
+  rows: TableRow[],
   columns: string[],
   headings: string[],
-  contentColumn: number,
+  { contentColumn }: Reading,
   chosen: number | undefined,
 ): number {
   if (chosen !== undefined && chosen < columns.length) return chosen;
-  const others = columns.flatMap((_, index) => (index === contentColumn ? [] : [index]));
+  const others = columns
+    .flatMap((_, index) => (index === contentColumn ? [] : [index]))
+    .toSorted((a, b) => getNameRank(headings[b] ?? "") - getNameRank(headings[a] ?? ""));
+  const isMostly = (index: number, isKind: (value: string) => boolean) => {
+    const values = rows.map(({ cells }) => cells[index]?.value ?? "").filter(Boolean);
+    return values.filter(isKind).length * 2 > values.length;
+  };
+  // "booking.com" can be a name, but not next to a column of texts.
   return (
-    others.find((index) => NAME_HEADINGS.test(headings[index] ?? "")) ?? others[0] ?? NO_COLUMN
+    others.find((index) => isMostly(index, (value) => !findAddress(value))) ??
+    others.find((index) => isMostly(index, (value) => !findAddress(value)?.isFull)) ??
+    NO_COLUMN
   );
 }
 
@@ -293,17 +333,32 @@ function getDifferentViews(views: View[]): View[] {
     const contents = JSON.stringify(cells.map(({ content }) => content));
     return !seen.has(contents) && seen.add(contents);
   });
+  // The example of the question needs a row with a content in each answer.
+  while (different.length > 1 && getFullRows(different).length === 0) {
+    const counts = different.map(({ cells }) => cells.filter(({ content }) => content).length);
+    different.splice(counts.lastIndexOf(Math.min(...counts)), 1);
+  }
   // The first and the last ones are the shortest and the longest content.
   return different.length > MAX_OPTIONS
     ? [...different.slice(0, MAX_OPTIONS - 1), different[different.length - 1]]
     : different;
 }
 
+/** The rows in which each view has a content. */
+function getFullRows(views: View[]): number[] {
+  return views[0].cells.flatMap((_, index) =>
+    views.every(({ cells }) => cells[index]?.content) ? [index] : [],
+  );
+}
+
 function getQuestion(views: View[], answer: Reading | undefined): ListQuestion {
   const { table, reading } = views[0];
   const examples = getExampleRows(views);
+  const hasColumns = new Set(views.map((view) => view.reading.contentColumn)).size > 1;
   const options = views.map((view) => ({
     reading: view.reading,
+    heading:
+      (hasColumns && view.table.heading?.cells[view.reading.contentColumn]?.value) || "",
     examples: examples.map((index) => {
       const { name, content } = view.cells[index];
       return { name, content };
@@ -333,28 +388,28 @@ function getQuestion(views: View[], answer: Reading | undefined): ListQuestion {
  * most differences, and more rows only when two views are the same in it. */
 function getExampleRows(views: View[]): number[] {
   const length = Math.min(...views.map(({ cells }) => cells.length));
+  const all = Array.from({ length }, (_, index) => index);
+  const full = getFullRows(views);
   // The first row can be a heading that the page does not know.
-  const start = length > 1 && mayHaveHeading(views[0].cells) ? 1 : 0;
-  const indexes = Array.from({ length: length - start }, (_, index) => start + index);
+  const sure = full.filter((index) => index > 0 || !mayHaveHeading(views[0].cells));
+  const examples: number[] = [];
   const countDifferent = (rows: number[]) =>
     new Set(views.map(({ cells }) => JSON.stringify(rows.map((index) => cells[index].content)))).size;
-  let examples: number[] = [];
-  let count = 0;
-  while (count < views.length) {
-    const best = indexes.reduce<{ rows: number[]; count: number }>(
-      (most, index) => {
-        const next = countDifferent([...examples, index]);
-        return next > most.count ? { rows: [...examples, index], count: next } : most;
-      },
-      { rows: examples, count },
-    );
-    if (best.count === count) break;
-    ({ rows: examples, count } = best);
+  for (const rows of [sure.length > 0 ? sure : full, all]) {
+    let count = countDifferent(examples);
+    while (count < views.length) {
+      const counts = rows.map((index) => countDifferent([...examples, index]));
+      const most = Math.max(...counts);
+      if (most <= count) break;
+      examples.push(rows[counts.indexOf(most)]);
+      count = most;
+    }
   }
   return examples.sort((a, b) => a - b);
 }
 
-/** Titles in the first row, and a number in each content below it. */
+/** Titles in the first row, and a number or the same text in each content below
+ * it. */
 function mayHaveHeading([first, ...others]: RowCells[]): boolean {
   return (
     others.length > 1 &&
@@ -362,7 +417,8 @@ function mayHaveHeading([first, ...others]: RowCells[]): boolean {
     first.content !== "" &&
     !/\d/.test(first.name + first.content) &&
     !findAddress(first.content) &&
-    others.every(({ content }) => /\d/.test(content) || findAddress(content))
+    (others.every(({ content }) => /\d/.test(content) || findAddress(content)) ||
+      others.every(({ content }) => content === others[0].content && content !== first.content))
   );
 }
 
@@ -370,14 +426,19 @@ function getPlace({ number, start, end }: TableRow): RowPlace {
   return { number, start, end };
 }
 
-/** The row in one line, for a message. */
-function getRowText({ cells }: TableRow): string {
-  return toOneLine(
-    cells
-      .map(({ value }) => value)
-      .filter(Boolean)
-      .join(" · "),
-  );
+const MAX_SHOWN_LETTERS = 80;
+
+/** The cells for a message. A wrong link shows its start, where the error is. */
+function getShownCells({ cells }: TableRow): string[] {
+  return cells
+    .map(({ value }) => toOneLine(value))
+    .filter(Boolean)
+    .map((text) => {
+      const letters = Array.from(text);
+      return letters.length > MAX_SHOWN_LETTERS
+        ? `${letters.slice(0, MAX_SHOWN_LETTERS).join("")}…`
+        : text;
+    });
 }
 
 /** Rows with a cell in quotes that has the marks of more rows in it. */
@@ -463,7 +524,7 @@ interface Content {
 
 type ReadContent = Content | { problem: RowProblem };
 
-function isText({ content, isLink }: Content): boolean {
+function isText({ content, isLink }: Pick<Content, "content" | "isLink">): boolean {
   return !isLink && !isPhoneCode(content);
 }
 
@@ -471,6 +532,8 @@ function readContent(text: string, addHttps: boolean): ReadContent {
   if (!text) return { problem: "no-content" };
   const isFull = /^https?:/i.test(text);
   if (isFull && /\s/.test(text)) return { problem: "space-in-link" };
+  // The other quote is in another cell.
+  if (isFull && /["“”„«»]$/.test(text)) return { problem: "not-a-link" };
   const link = isFull || findAddress(text)?.isFull === false ? parseLink(text) : null;
   if (link?.status === "ok" && (isFull || addHttps)) {
     return { content: link.address, isLink: true, isBare: !isFull };

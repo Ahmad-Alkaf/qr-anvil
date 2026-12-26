@@ -87,6 +87,17 @@ function splitLetters(text: string): string[] {
   return Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
 }
 
+/** "050 123 4567", "+966 50 123 4567", and "050-123-4567". */
+const NUMBER_PARTS = /\+?\p{Nd}+(?:(?: \p{Nd}+)+|(?:-\p{Nd}+){2,})/gu;
+
+/** In a text from right to left, the parts of a phone number would change their
+ * places. These marks keep them from left to right, and nobody sees them. They
+ * do not isolate the number, so it stays behind "HP LaserJet" in "HP LaserJet
+ * 400 13". */
+export function keepNumberOrder(text: string): string {
+  return text.replace(NUMBER_PARTS, "\u202d$&\u202c");
+}
+
 const RTL_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 const LETTER = /\p{L}/u;
 

@@ -33,7 +33,10 @@ export const EN_TEXT: BulkText = {
     clear: "Clear",
     undo: "Undo",
     replaced: "Your list was replaced.",
-    removed: "You signed out or changed the account, so the list was removed from this page.",
+    cleared: "The list is empty now.",
+    restored: "The change is undone.",
+    linksShown: "The cells had links behind the words. The list now shows the links.",
+    removed: "Your session ended or you changed the account, so the list was removed from this page.",
     fileOpened: (name) => `${name} is open.`,
     fileGuess:
       "This file does not say which letters it uses. Check the names below. If a letter is wrong, save the file as “CSV UTF-8” and open it again.",
@@ -43,6 +46,7 @@ export const EN_TEXT: BulkText = {
         "This is a spreadsheet file. Open it, copy the cells, and paste them here. Or save it as “CSV UTF-8”.",
       "not-text": "This is not a text file. Open a CSV file, or paste the list.",
       unreadable: "The file does not open. Choose it again, or paste the list.",
+      empty: "This file is empty. Your list did not change.",
     },
   },
 
@@ -68,6 +72,8 @@ export const EN_TEXT: BulkText = {
       `Your list can have more than one meaning. For example, ${listFormat.format(rows.map((row) => `row ${row}`))}:`,
     name: "Name:",
     help: "Your answer is for all rows.",
+    noAnswer:
+      "If no answer is correct, copy the cells from Excel or Google Sheets and paste them here, or put the text of each cell in quotes: \"Hello, Sara\".",
   },
 
   report: {
@@ -81,7 +87,10 @@ export const EN_TEXT: BulkText = {
     },
     wrongRows: (value) =>
       value === 1 ? "1 row has no code" : `${format.format(value)} rows have no code`,
-    wrongRowsHelp: "Correct these rows in the list, or leave them out. The other rows work.",
+    wrongRowsHelp: (value) =>
+      value === 1
+        ? "Correct this row in the list, or leave it out. The other rows work."
+        : "Correct these rows in the list, or leave them out. The other rows work.",
     row: (number) => `Row ${number}`,
     goToRow: (number) => `Go to row ${number} in the list`,
     problem: {
@@ -108,6 +117,8 @@ export const EN_TEXT: BulkText = {
     tooManyRows: (total, max) =>
       `The list has ${format.format(total)} rows. One list can have ${max}, so only the first ${max} rows are used.`,
     sameName: "Some rows have the same name and different content. Check that this is correct.",
+    sameText: (value) =>
+      `The codes show the same text: “${value}”. If it is a word with a link behind it, put the link in the list.`,
     addHttps: (value) =>
       value === 1
         ? "Open 1 row without “https://” as a link"
@@ -125,6 +136,9 @@ export const EN_TEXT: BulkText = {
     nameColumn: "Name",
     contentColumn: "Link or text",
     noColumn: "No name",
+    nameOnLabel: "Name on the label",
+    codeOpens: "The code opens",
+    codeShows: "The code shows",
     column: (number, example) => `Column ${number}${example ? `: ${example}` : ""}`,
   },
 
@@ -135,6 +149,7 @@ export const EN_TEXT: BulkText = {
     showLess: "Show less",
     ready: "Tracked",
     waiting: "Not yet",
+    undecided: "Needs your choice",
     refused: "Not accepted",
     normal: "Direct",
     text: "Text",
@@ -186,9 +201,40 @@ export const EN_TEXT: BulkText = {
       server:
         "Something went wrong on our side. Try again: the rows that are done keep their codes, and no code is made two times.",
     },
-    filesHaveOnly: (ready, waiting) =>
-      `The files have ${count(ready, "code")}. ${count(waiting, "row is", "rows are")} not in them, because the Tracked code is not made yet.`,
+    sameNames: {
+      title: (value) =>
+        value === 1
+          ? "1 row has the name of a Tracked code in your account, but another link."
+          : `${format.format(value)} rows have the names of Tracked codes in your account, but other links.`,
+      inList: "In the list:",
+      inAccount: "Your code opens:",
+      newest: (value) => `You have ${value} codes with this name. This is the newest one.`,
+      more: (value) => `And ${count(value, "more row")}.`,
+      choices: {
+        present: {
+          label: "Use my present codes",
+          help: "The labels that you printed stay correct. The codes open the links of your account, not the links of the list.",
+        },
+        new: {
+          label: "Make new codes with the links of the list",
+          help: "The labels that you printed still open the old links.",
+        },
+      },
+      dashboard: "To change the link of a present code, open your QR codes",
+      undecided: "Without your choice, these rows have no code, and they are not in the files.",
+    },
+    filesHaveOnly: (ready, waiting, undecided) =>
+      [
+        `The files have ${count(ready, "code")}.`,
+        ...(waiting > 0
+          ? [`${count(waiting, "row is", "rows are")} not in them, because the Tracked code is not made yet.`]
+          : []),
+        ...(undecided > 0
+          ? [`${count(undecided, "row is", "rows are")} not in them, because step 2 needs your choice.`]
+          : []),
+      ].join(" "),
     filesNeedCodes: "Make the Tracked codes first. Then you can download them.",
+    filesNeedChoice: "Step 2 needs your choice first. Then you can download the codes.",
     openCodes: "Open your QR codes",
     changeLater: "You can change each link there at any time.",
   },
@@ -200,6 +246,7 @@ export const EN_TEXT: BulkText = {
     colorProblem: {
       "low-contrast": "This color is too light on white paper. Some phones will not read the codes.",
       inverted: "This color is too light on white paper. Some phones will not read the codes.",
+      unreadable: "Phones cannot read codes in this color on white paper. Choose a darker color.",
     },
     logo: "Logo in the center",
     addLogo: "Add your logo",
@@ -257,18 +304,21 @@ export const EN_TEXT: BulkText = {
     empty: "Add your list first.",
     needAnswer: "Answer the question about your list first.",
     noCodes: "No row has a code yet. Check the rows of your list.",
+    needColor: "Phones cannot read codes in this color. Choose a darker one in step 3.",
     sheetDone:
       "The download started. Print at “Actual size” or 100 %, and scan one code before you print all pages.",
     zipDone: "The download started. Scan one code before you print all of them.",
     stopped: {
       failed: "The file was not made. Try again. On a phone, fewer rows or a smaller logo can help.",
       canceled: "Stopped. No file was made.",
+      offline:
+        "No file was made, because the page could not load a part that it needs. Check your connection, and try again.",
       changed: "You changed the list or a setting, so the file was stopped. Download it again.",
       "not-checked":
         "We cannot check your Tracked codes now, so no file was made. Check your connection, and try again in one minute.",
     },
     lostRows: "No file was made. The Tracked codes of these rows were deleted or changed:",
-    lostHelp: "Make them again in step 2, or download the files without them.",
+    lostHelp: "See step 2, or download the files without them.",
     tooManyLabels: (max) =>
       `One file can have ${format.format(max)} labels. Use fewer copies, or print the file again.`,
     sheetName: "qr-code-labels",

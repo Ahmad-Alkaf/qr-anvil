@@ -22,6 +22,7 @@ const choicesSchema = z.object({
     })
     .optional(),
   texts: z.array(z.string()).optional(),
+  sameNames: z.record(z.string(), z.enum(["present", "new"])).optional(),
 });
 
 /** More labels in one PDF file need too much memory on a phone. */

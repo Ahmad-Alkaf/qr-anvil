@@ -94,11 +94,22 @@ function getMatchEnd(pattern: RegExp, text: string, from: number): number | null
   return pattern.test(text) ? pattern.lastIndex : null;
 }
 
+/** A phone types these marks in place of ". People type them by hand, so the
+ * cell has only one line. */
+const TYPED_QUOTES = /[“”„]([^“”„\r\n]*)[“”]|«([^«»\r\n]*)»/y;
+
 /** A cell in quotes, or null when the quote is only a letter of the text, for
  * example in: "Big" table. A cell in quotes can have separators and line ends. */
 function readQuotedCell(text: string, from: number, mark: string): Cell | null {
   let position = skipSpaces(text, from);
-  if (text.charAt(position) !== '"') return null;
+  if (text.charAt(position) !== '"') {
+    TYPED_QUOTES.lastIndex = position;
+    const typed = TYPED_QUOTES.exec(text);
+    const end = typed && skipSpaces(text, TYPED_QUOTES.lastIndex);
+    return end !== null && isCellEnd(text, end, mark)
+      ? getCell(text, from, end, typed?.[1] ?? typed?.[2])
+      : null;
+  }
   let value = "";
   for (;;) {
     const quote = text.indexOf('"', position + 1);
@@ -188,7 +199,7 @@ export function joinCells(cells: string[], separator: Exclude<Separator, "none">
   const mark = SEPARATOR_MARKS[separator];
   return cells
     .map((cell) =>
-      /^\s*"|[\r\n]/.test(cell) || cell.includes(mark) ? `"${cell.replaceAll('"', '""')}"` : cell,
+      /^\s*["“”„«]|[\r\n]/.test(cell) || cell.includes(mark) ? `"${cell.replaceAll('"', '""')}"` : cell,
     )
     .join(separator === "tab" ? mark : `${mark} `);
 }

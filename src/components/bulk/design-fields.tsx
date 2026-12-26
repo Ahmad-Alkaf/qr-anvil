@@ -1,7 +1,8 @@
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { getColorProblem, parseHexColor } from "@/lib/ar/colors";
+import { getColorProblem, getContrast, parseHexColor } from "@/lib/ar/colors";
 import type { BulkWork } from "@/lib/bulk/draft";
+import { MIN_READABLE_CONTRAST } from "@/lib/bulk/draw-code";
 import type { BulkText } from "@/lib/bulk/text";
 import { LogoError, prepareListLogo, type LogoProblem } from "@/lib/logo-image";
 import { cn } from "@/lib/utils";
@@ -56,7 +57,8 @@ interface DesignFieldsProps {
 
 export function DesignFields({ text, color, logo, logoFile, onColorChange }: DesignFieldsProps) {
   const t = text.design;
-  const colorProblem = getColorProblem(color, "#ffffff");
+  const isReadable = getContrast(color, "#ffffff") >= MIN_READABLE_CONTRAST;
+  const colorProblem = isReadable ? getColorProblem(color, "#ffffff") : "unreadable";
   return (
     <>
       <details className="group rounded-xl border border-gray-800">

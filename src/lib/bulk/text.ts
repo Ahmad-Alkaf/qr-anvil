@@ -2,7 +2,7 @@ import type { ColorProblem } from "@/lib/ar/colors";
 import type { LogoProblem } from "@/lib/logo-image";
 import type { FileStop, ListHeadings } from "./code-files";
 import type { StopCause } from "./editable-codes";
-import type { ContentCount, RowProblem } from "./list";
+import type { ContentCount, RowProblem, SameNameChoice } from "./list";
 import type { ListFileProblem } from "./list-file";
 import type { NumberedList } from "./numbered-list";
 import type { Sheet } from "./sheet";
@@ -27,6 +27,11 @@ export interface BulkText {
     clear: string;
     undo: string;
     replaced: string;
+    cleared: string;
+    /** After "Undo". */
+    restored: string;
+    /** The cells of the paste had links behind their words. */
+    linksShown: string;
     /** The user signed out, and the list left the page. */
     removed: string;
     fileOpened: (name: string) => string;
@@ -57,12 +62,13 @@ export interface BulkText {
     example: (rows: number[]) => string;
     name: string;
     help: string;
+    noAnswer: string;
   };
 
   report: {
     codes: (count: ContentCount) => string;
     wrongRows: (count: number) => string;
-    wrongRowsHelp: string;
+    wrongRowsHelp: (count: number) => string;
     row: (number: number) => string;
     goToRow: (number: number) => string;
     problem: Record<Exclude<RowProblem, "repeated">, string>;
@@ -73,6 +79,8 @@ export interface BulkText {
     more: (count: number) => string;
     tooManyRows: (total: number, max: number) => string;
     sameName: string;
+    /** Each code has this text, and probably the user wants a link. */
+    sameText: (text: string) => string;
     addHttps: (count: number) => string;
     hasHeading: string;
     reading: string;
@@ -81,6 +89,10 @@ export interface BulkText {
     nameColumn: string;
     contentColumn: string;
     noColumn: string;
+    /** The two choices of a list with many columns. */
+    nameOnLabel: string;
+    codeOpens: string;
+    codeShows: string;
     column: (number: number, example: string) => string;
   };
 
@@ -91,6 +103,7 @@ export interface BulkText {
     showLess: string;
     ready: string;
     waiting: string;
+    undecided: string;
     refused: string;
     normal: string;
     text: string;
@@ -124,8 +137,21 @@ export interface BulkText {
     refusedRows: string;
     refusedHelp: string;
     stop: Record<StopCause, string>;
-    filesHaveOnly: (ready: number, waiting: number) => string;
+    /** Rows with the name of a code of the account, and another link. */
+    sameNames: {
+      title: (count: number) => string;
+      inList: string;
+      inAccount: string;
+      /** The account has more than one code with the name. */
+      newest: (count: number) => string;
+      more: (count: number) => string;
+      choices: Record<SameNameChoice, { label: string; help: string }>;
+      dashboard: string;
+      undecided: string;
+    };
+    filesHaveOnly: (ready: number, waiting: number, undecided: number) => string;
     filesNeedCodes: string;
+    filesNeedChoice: string;
     openCodes: string;
     changeLater: string;
   };
@@ -134,7 +160,7 @@ export interface BulkText {
     title: string;
     color: string;
     colorCode: string;
-    colorProblem: Record<ColorProblem, string>;
+    colorProblem: Record<ColorProblem | "unreadable", string>;
     logo: string;
     addLogo: string;
     logoHelp: string;
@@ -178,6 +204,8 @@ export interface BulkText {
     empty: string;
     needAnswer: string;
     noCodes: string;
+    /** No reader can read a code in the color. */
+    needColor: string;
     sheetDone: string;
     zipDone: string;
     stopped: Record<Exclude<FileStop["cause"], "lost">, string>;

@@ -1,5 +1,6 @@
 import { FileSpreadsheet, ListOrdered, Sparkles, Trash2 } from "lucide-react";
 import { useRef, useState, type DragEvent, type RefObject } from "react";
+import { showHiddenLinks } from "@/lib/bulk/html-links";
 import { isNewList } from "@/lib/bulk/list-change";
 import { ListFileError, readListFile, type ListFileProblem } from "@/lib/bulk/list-file";
 import { isNumberRange, makeNumberedList } from "@/lib/bulk/numbered-list";
@@ -27,21 +28,30 @@ const FILE_TYPES =
 /** A phone needs some seconds to insert so many letters as typed text. */
 const LONG_PASTE = 3000;
 
-type Notice = { kind: "file"; name: string; isGuess: boolean } | { kind: "problem"; problem: ListFileProblem };
+type Notice =
+  | { kind: "file"; name: string; isGuess: boolean }
+  | { kind: "problem"; problem: ListFileProblem }
+  | { kind: "restored" };
+
+/** The text for the "Undo" button, and why the page changed it. */
+interface LastText {
+  value: string;
+  reason: "replaced" | "cleared" | "linksShown";
+}
 
 export function ListInput({ text, listRef, value, separator, onChange }: ListInputProps) {
   const t = text.list;
   const fileRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  /** The list before the page put another one in its place. */
-  const [replaced, setReplaced] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const [last, setLast] = useState<LastText | null>(null);
   const [isNumbered, setIsNumbered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   /** The user pastes over the full list. */
   const isPastingAll = useRef(false);
 
-  const replace = (next: string) => {
-    setReplaced(value.trim() && value !== next ? value : null);
+  const replace = (next: string, reason: LastText["reason"] = "replaced") => {
+    setLast(value.trim() && value !== next ? { value, reason } : null);
     setNotice(null);
     onChange(next, true);
   };
@@ -100,11 +110,20 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
             const { selectionStart, selectionEnd } = event.currentTarget;
             const rest = value.slice(0, selectionStart) + value.slice(selectionEnd);
             isPastingAll.current = rest.trim() === "";
-            const pasted = event.clipboardData.getData("text/plain");
-            if (isPastingAll.current && pasted.length > LONG_PASTE) {
+            // The text field changes the line ends of Windows in the same way.
+            const pasted = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+            const withLinks = showHiddenLinks(pasted, event.clipboardData.getData("text/html"));
+            if (withLinks !== null) {
               event.preventDefault();
-              // As the text field changes them.
-              replace(pasted.replace(/\r\n?/g, "\n"));
+              const insert = (part: string) =>
+                value.slice(0, selectionStart) + part + value.slice(selectionEnd);
+              const next = insert(withLinks);
+              setNotice(null);
+              setLast({ value: insert(pasted), reason: "linksShown" });
+              onChange(next, isPastingAll.current || isNewList(value, next));
+            } else if (isPastingAll.current && pasted.length > LONG_PASTE) {
+              event.preventDefault();
+              replace(pasted);
             }
             // The change comes before the timer.
             window.setTimeout(() => {
@@ -113,7 +132,7 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
           }}
           onChange={(event) => {
             const next = event.target.value;
-            setReplaced(null);
+            setLast(null);
             setNotice(null);
             onChange(next, isPastingAll.current || isNewList(value, next));
           }}
@@ -163,7 +182,7 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
           {t.numbered}
         </button>
         {value.trim() ? (
-          <button type="button" onClick={() => replace("")} className={secondaryButtonClass}>
+          <button type="button" onClick={() => replace("", "cleared")} className={secondaryButtonClass}>
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             {t.clear}
           </button>
@@ -179,7 +198,12 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
         )}
       </div>
 
-      <div aria-live="polite" className="text-sm leading-6 text-gray-300">
+      <div
+        ref={noticeRef}
+        tabIndex={-1}
+        aria-live="polite"
+        className="text-sm leading-6 text-gray-300 outline-none"
+      >
         {notice?.kind === "file" && (
           <p className="mt-3 wrap-anywhere">
             {t.fileOpened(notice.name)}
@@ -189,16 +213,19 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
         {notice?.kind === "problem" && (
           <p className="mt-3 text-red-400">{t.fileProblem[notice.problem]}</p>
         )}
-        {replaced !== null && (
+        {notice?.kind === "restored" && <p className="mt-3">{t.restored}</p>}
+        {last && (
           <p className="flex flex-wrap items-center gap-x-2">
-            {t.replaced}
+            {t[last.reason]}
             <button
               type="button"
               className={textButtonClass}
               onClick={() => {
-                setReplaced(null);
-                setNotice(null);
-                onChange(replaced, true);
+                // This button goes away.
+                noticeRef.current?.focus();
+                setLast(null);
+                setNotice({ kind: "restored" });
+                onChange(last.value, true);
               }}
             >
               {t.undo}
@@ -214,6 +241,7 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
             const rows = makeNumberedList(list, separator);
             setIsNumbered(false);
             setNotice(null);
+            setLast(null);
             onChange(value.trim() ? `${value.trimEnd()}\n${rows}` : rows, !value.trim());
             listRef.current?.focus({ preventScroll: true });
           }}

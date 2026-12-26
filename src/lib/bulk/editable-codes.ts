@@ -10,7 +10,7 @@ import { DEFAULT_DESIGN } from "@/lib/ar/draft";
 import { isTrackableAddress } from "@/lib/qr";
 import type { CodeDesign } from "./draw-code";
 import type { CodeEntry } from "./labels";
-import { getRowKey, type ListRow } from "./list";
+import { getRowKey, type ListRow, type SameNameChoice } from "./list";
 
 /** What the account of the user has now. */
 export interface AccountCodes {
@@ -18,6 +18,8 @@ export interface AccountCodes {
   remaining: number | null;
   /** The short link of each editable code, by `ListRow.key`. */
   shortLinks: ReadonlyMap<string, string>;
+  /** The links of the codes with the same name, the newest code first. */
+  links: ReadonlyMap<string, readonly string[]>;
 }
 
 const answerSchema = z.object({
@@ -38,12 +40,15 @@ export async function loadAccountCodes(): Promise<AccountCodes> {
   const answer = answerSchema.safeParse(await response.json().catch(() => null)).data;
   if (!answer) throw new ApiError(500);
   const shortLinks = new Map<string, string>();
+  const links = new Map<string, string[]>();
   for (const { name, destinationUrl, shortUrl } of answer.codes) {
     // The newest code comes first. The oldest one of two equal codes stays, so
     // each try of a list gives the same code.
-    shortLinks.set(getRowKey(name, destinationUrl), shortUrl);
+    const key = getRowKey(name, destinationUrl);
+    if (!shortLinks.has(key)) links.set(name, [...(links.get(name) ?? []), destinationUrl]);
+    shortLinks.set(key, shortUrl);
   }
-  return { remaining: answer.remaining, shortLinks };
+  return { remaining: answer.remaining, shortLinks, links };
 }
 
 /** True when the row can become an editable code. A text cannot, and a short
@@ -52,21 +57,44 @@ export function canBeEditable({ isLink, content }: ListRow): boolean {
   return isLink && isTrackableAddress(content);
 }
 
+/** A row with the name of a code of the account, and another link. A new code
+ * would not change the label that the user printed before. */
+export interface SameName {
+  row: ListRow;
+  /** The row with the link of the newest code with this name. */
+  present: ListRow;
+  /** The codes of the account with this name. */
+  count: number;
+  choice: SameNameChoice | null;
+}
+
 export interface EditableState {
   /** The codes for the files. A row that waits has none. */
   entries: CodeEntry[];
   ready: ListRow[];
   /** Rows that have no code yet. */
   waiting: ListRow[];
+  /** Rows that wait for the choice of the user. */
+  undecided: ListRow[];
   /** Rows that stay normal codes. */
   normal: ListRow[];
+  sameNames: SameName[];
 }
 
 export function getEditableState(
   rows: readonly ListRow[],
-  shortLinks: ReadonlyMap<string, string>,
+  { shortLinks, links }: Pick<AccountCodes, "shortLinks" | "links">,
+  choices: Readonly<Record<string, SameNameChoice>> = {},
 ): EditableState {
-  const state: EditableState = { entries: [], ready: [], waiting: [], normal: [] };
+  const state: EditableState = {
+    entries: [],
+    ready: [],
+    waiting: [],
+    undecided: [],
+    normal: [],
+    sameNames: [],
+  };
+  const keys = new Set(rows.map(({ key }) => key));
   for (const row of rows) {
     const shortLink = shortLinks.get(row.key);
     if (!canBeEditable(row)) {
@@ -76,7 +104,26 @@ export function getEditableState(
       state.ready.push(row);
       state.entries.push({ row, data: shortLink, shortLink });
     } else {
-      state.waiting.push(row);
+      // A code of another row with the same name is not the one of this row.
+      const others = (links.get(row.name) ?? []).filter(
+        (link) => row.name && !keys.has(getRowKey(row.name, link)),
+      );
+      if (others.length === 0) {
+        state.waiting.push(row);
+        continue;
+      }
+      const choice = choices[row.key] ?? null;
+      const present = { ...row, content: others[0], key: getRowKey(row.name, others[0]) };
+      state.sameNames.push({ row, present, count: others.length, choice });
+      if (choice === "new") {
+        state.waiting.push(row);
+      } else if (choice === "present") {
+        const presentLink = shortLinks.get(present.key) ?? "";
+        state.ready.push(row);
+        state.entries.push({ row: present, data: presentLink, shortLink: presentLink });
+      } else {
+        state.undecided.push(row);
+      }
     }
   }
   return state;
@@ -198,11 +245,11 @@ export function getRowRanges(
   rows: readonly ListRow[],
   selected: readonly ListRow[],
 ): string[] {
-  const keys = new Set(selected.map(({ key }) => key));
+  const numbers = new Set(selected.map(({ number }) => number));
   const ranges: [first: number, last: number][] = [];
   let isOpen = false;
-  for (const { key, number } of rows) {
-    const isSelected = keys.has(key);
+  for (const { number } of rows) {
+    const isSelected = numbers.has(number);
     if (isSelected && isOpen) ranges[ranges.length - 1][1] = number;
     else if (isSelected) ranges.push([number, number]);
     isOpen = isSelected;
