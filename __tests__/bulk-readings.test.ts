@@ -97,6 +97,7 @@ const SURE: ListCase[] = [
   { is: "a name before a location", list: rows("Asset name,Location,Link", `Pump 1,Hall A,${E}/1`), codes: [`Pump 1=${E}/1`] },
   { is: "a name before a room (Arabic)", list: rows("اسم الجهاز\tالغرفة\tالرابط", `طابعة 1\tغرفة 101\t${E}/1`), codes: [`طابعة 1=${E}/1`] },
   { is: "the first column when no heading tells the name", list: rows("Asset\tLocation\tLink", `Pump 1\tHall A\t${E}/1`), codes: [`Pump 1=${E}/1`] },
+  { is: "a room after its floor", list: rows("Floor\tRoom\tLink", `1\tKitchen\t${E}/1`), codes: [`Kitchen=${E}/1`] },
   { is: "a product after its number", list: rows("SKU\tProduct\tLink", `SK-1\tChair\t${E}/1`), codes: [`Chair=${E}/1`] },
   { is: "names that are not the name of the row", list: rows("Employee,Username,E-mail name,File name,Link", `Sara Ali,sara1,sara2,sara.pdf,${E}/1`), codes: [`Sara Ali=${E}/1`] },
   { is: "names that are not the name of the row (Arabic)", list: rows("الموظف\tاسم المستخدم\tالرابط", `سارة\tsara1\t${E}/1`), codes: [`سارة=${E}/1`] },
@@ -140,7 +141,8 @@ const SURE: ListCase[] = [
   { is: "the number of a product first (Arabic)", list: rows("الباركود\tالمنتج", "6281001\tكولا", "6281002\tماء"), codes: ["كولا=6281001", "ماء=6281002"] },
   { is: "the tag first", list: rows("Asset tag\tDescription", "A-1\tPrinter", "A-2\tScreen"), codes: ["Printer=A-1", "Screen=A-2"] },
   { is: "the code of a product first (Arabic)", list: rows("كود المنتج\tالصنف", "A1\tكوب", "A2\tصندوق"), codes: ["كوب=A1", "صندوق=A2"] },
-  { is: "the barcode of a product, not its name", list: rows("Barcode name\tTag", "Cup\tA-1", "Box\tA-2"), codes: ["Cup=A-1", "Box=A-2"] },
+  { is: "a first name and a last name", list: rows("First name\tLast name", "Sara\tAli", "Omar\tSaleh"), codes: ["Sara=Ali", "Omar=Saleh"] },
+  { is: "two numbers of a product", list: rows("SKU\tBarcode", "A1\t6281001", "A2\t6281002"), codes: ["A1=6281001", "A2=6281002"] },
   { is: "a heading above numbers only", list: rows("Barcode", "6281001", "6281002"), codes: ["=6281001", "=6281002"] },
   { is: "a heading above email addresses only", list: rows("Email", "sara@example.com", "omar@example.com"), codes: ["=sara@example.com", "=omar@example.com"] },
 
@@ -152,12 +154,15 @@ const SURE: ListCase[] = [
   { is: "employees and their email addresses", list: rows("Employee\tWork email", "Sara\tsara@example.com", "Omar\tomar@example.com"), codes: ["Sara=sara@example.com", "Omar=omar@example.com"] },
   { is: "the number of the row before a text", list: rows("No.\tQuestion", "1\tWhat is a plant?", "2\tWhat is a star?"), codes: ["1=What is a plant?", "2=What is a star?"] },
   { is: "names and messages", list: rows("Name\tMessage", "Sara\tWelcome", "Omar\tThank you"), codes: ["Sara=Welcome", "Omar=Thank you"] },
+  { is: "customers and their addresses", list: rows("Customer\tAddress", "Sara\tKing Street", "Omar\tMain Road"), codes: ["Sara=King Street", "Omar=Main Road"] },
   { is: "products with a usual word", list: rows("Product\tPrice", "Table\t50", "Chair\t20"), codes: ["Table=50", "Chair=20"] },
 
   // One usual word proves nothing: the first row stays, and the user has the choice.
   { is: "employees and their rooms, without a number", list: rows("Equipment\tRoom", "Pump A\tNorth", "Pump B\tSouth"), hasBox: true, codes: ["Equipment=Room", "Pump A=North", "Pump B=South"] },
   { is: "customers and their addresses (Arabic)", list: rows("العميل\tالعنوان", "سارة\tحي النخيل", "عمر\tحي العليا"), hasBox: true, codes: ["العميل=العنوان", "سارة=حي النخيل", "عمر=حي العليا"] },
   { is: "furniture", list: rows("Table,Oak wood", "Chair,Pine wood", "Lamp,Steel"), hasBox: true, codes: ["Table=Oak wood", "Chair=Pine wood", "Lamp=Steel"] },
+  { is: "furniture, and one number", list: rows("Table,Oak wood", "Chair,5 legs", "Lamp,Steel"), hasBox: true, codes: ["Table=Oak wood", "Chair=5 legs", "Lamp=Steel"] },
+  { is: "rooms with one note", list: rows("Room\tClean", "Hall\t", "Bar\t", "Roof\t2 days"), hasBox: true, codes: ["Room=Clean", "Roof=2 days"], wrong: ["2: no-content", "3: no-content"] },
   { is: "furniture only", list: rows("Table", "Chair", "Lamp"), hasBox: true, codes: ["=Table", "=Chair", "=Lamp"] },
   { is: "words of two languages", list: rows("Tisch\tTable", "Stuhl\tChair"), hasBox: true, codes: ["Tisch=Table", "Stuhl=Chair"] },
   { is: "sentences with a comma", list: rows("My name is Sara, I am new here", "Good morning, how is your day"), hasBox: true, codes: ["My name is Sara=I am new here", "Good morning=how is your day"] },
@@ -166,6 +171,7 @@ const SURE: ListCase[] = [
   { is: "a woman with the name أسماء in the second column", list: rows("معلمة\tأسماء محمد", "طبيبة\tسارة علي"), codes: ["معلمة=أسماء محمد", "طبيبة=سارة علي"] },
   { is: "a woman with the name أسماء, and numbers", list: rows("أسماء محمد\tمعلمة", "سارة علي\t1002", "هدى صالح\t1003"), hasBox: true, codes: ["أسماء محمد=معلمة", "سارة علي=1002", "هدى صالح=1003"] },
   { is: "the names of students (Arabic)", list: rows("أسماء الطلاب\tالدرجة", "سارة\t90", "عمر\t85"), codes: ["سارة=90", "عمر=85"] },
+  { is: "a question above links", list: rows("Any questions?\tCall us", `Table 1\t${E}/1`, `Table 2\t${E}/2`), codes: [`Table 1=${E}/1`, `Table 2=${E}/2`], wrong: ["1: text"] },
   { is: "a number with Arabic digits above links", list: rows("طاولة ١\tقريبا", `طاولة ٢\t${E}/2`, `طاولة ٣\t${E}/3`), codes: [`طاولة ٢=${E}/2`, `طاولة ٣=${E}/3`], wrong: ["1: text"] },
   // Nothing tells the names. The page shows the two columns with an example.
   { is: "the ID first, without a heading", list: rows("1001,Sara Ali", "1002,Omar Saleh"), codes: ["1001=Sara Ali", "1002=Omar Saleh"] },
