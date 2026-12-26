@@ -126,32 +126,55 @@ function hasTransparency(canvas: HTMLCanvasElement): boolean {
   return false;
 }
 
-/** The largest copy that fits in the limit of the API. */
-async function makeSmallCopy(image: HTMLImageElement, sides = LOGO_SIDES): Promise<string> {
+/** The largest copy that fits in the limit, which is the one of the API. */
+async function makeSmallCopy(
+  image: HTMLImageElement,
+  sides = LOGO_SIDES,
+  maxLength = MAX_LOGO_DATA_URL_LENGTH,
+): Promise<string> {
   for (const side of sides) {
     const canvas = drawImage(image, side);
     const png = await encodeCanvas(canvas, "image/png");
-    if (png.length <= MAX_LOGO_DATA_URL_LENGTH) return png;
+    if (png.length <= maxLength) return png;
     if (hasTransparency(canvas)) continue;
     for (const quality of JPEG_QUALITIES) {
       const jpeg = await encodeCanvas(canvas, "image/jpeg", quality);
-      if (jpeg.length <= MAX_LOGO_DATA_URL_LENGTH) return jpeg;
+      if (jpeg.length <= maxLength) return jpeg;
     }
   }
   throw new LogoError("too-detailed");
 }
 
-export async function prepareLogo(file: File): Promise<PreparedLogo> {
+async function checkLogoFile(file: File) {
   if (!LOGO_FILE_TYPES.has(file.type)) throw new LogoError("type");
   if (file.size > MAX_LOGO_FILE_SIZE) throw new LogoError("size");
   if (!isCompletePng(await file.arrayBuffer())) throw new LogoError("unreadable");
+}
 
+export async function prepareLogo(file: File): Promise<PreparedLogo> {
+  await checkLogoFile(file);
   const [image, original] = await Promise.all([loadFile(file), readAsDataUrl(file)]);
   const canKeepOriginal =
     file.type !== "image/webp" && original.length <= MAX_LOGO_DATA_URL_LENGTH;
   return {
     preview: await encodeCanvas(drawImage(image, MAX_PREVIEW_LOGO_SIDE), "image/png"),
     image: canKeepOriginal ? original : await makeSmallCopy(image),
+  };
+}
+
+/** The logo of a label is small, and each code of a list keeps its own copy. */
+const LIST_LOGO_SIDES = [512, 384, 256, 128];
+const MAX_LIST_LOGO_LENGTH = 150_000;
+
+/** The logo for all codes of a list, with its proportions. Always a new copy,
+ * so that it is a PNG or a JPEG that stands as its camera data says. */
+export async function prepareListLogo(file: File) {
+  await checkLogoFile(file);
+  const image = await loadFile(file);
+  return {
+    image: await makeSmallCopy(image, LIST_LOGO_SIDES, MAX_LIST_LOGO_LENGTH),
+    width: image.naturalWidth,
+    height: image.naturalHeight,
   };
 }
 
