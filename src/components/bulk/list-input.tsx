@@ -80,7 +80,8 @@ export function ListInput({ text, listRef, value, separator, onChange }: ListInp
         <textarea
           ref={listRef}
           id="bulk-list"
-          dir="auto"
+          // Without a text, "auto" shows the placeholder from left to right.
+          dir={value ? "auto" : text.isRtl ? "rtl" : "ltr"}
           rows={7}
           value={value}
           placeholder={t.placeholder}
