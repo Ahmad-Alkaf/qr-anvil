@@ -1,4 +1,6 @@
 import { AR_LAST_MODIFIED, HOME_LANGUAGES } from "@/lib/ar/seo";
+import { AR_BULK_PATH, BULK_PATH } from "@/lib/bulk/paths";
+import { BULK_LANGUAGES, BULK_LAST_MODIFIED } from "@/lib/bulk/seo";
 import { SITE_URL } from "@/lib/constants";
 import {
   GUIDE_PAGES,
@@ -51,6 +53,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.9,
     },
+    ...[BULK_PATH, AR_BULK_PATH].map((path) => ({
+      url: `${SITE_URL}${path}`,
+      lastModified: BULK_LAST_MODIFIED,
+      changeFrequency: "monthly" as const,
+      priority: 0.9,
+      alternates: { languages: BULK_LANGUAGES },
+    })),
     {
       url: `${SITE_URL}/support`,
       lastModified: CONTENT_LAST_MODIFIED,
