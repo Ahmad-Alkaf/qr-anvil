@@ -6,7 +6,7 @@ import {
 } from "@/lib/background-request";
 import { EXPORT_SIZE } from "@/lib/qr-export";
 import type { QRGenerateInput } from "@/lib/qr";
-import type { Design, GeneratorWork } from "./draft";
+import type { Design } from "./draft";
 import type { ArQRType } from "./form";
 
 /** The design of a code, as the API reads it. */
@@ -14,7 +14,7 @@ export type VisualPayload = Omit<QRGenerateInput, "type" | "content" | "isDirect
 export type GeneratePayload = QRGenerateInput & { type: ArQRType };
 
 /** The design in the field names of the API. */
-export function getVisualPayload(design: Design, logo: GeneratorWork["logo"]): VisualPayload {
+export function getVisualPayload(design: Design, logo: { image: string } | null): VisualPayload {
   return {
     foregroundColor: design.foreground,
     backgroundColor: getBackground(design),
@@ -102,7 +102,7 @@ export interface Reservation {
  * that it made, and the user does not get the same code two times.
  */
 export async function createEditableCode(
-  payload: GeneratePayload,
+  payload: GeneratePayload & { name?: string },
   earlier: Reservation | null,
   keepReservation: (reservation: Reservation) => void,
 ): Promise<EditableCode> {

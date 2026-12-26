@@ -6,6 +6,8 @@ export const GITHUB_PROFILE_URL = "https://github.com/Ahmad-Alkaf";
 export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
 ).replace(/\/+$/, "");
+/** New Tracked codes that one account can make in one hour. */
+export const TRACKED_CODES_PER_HOUR = 30;
 // All KafLabs products share the kaflabs.com contact addresses.
 export const SUPPORT_EMAIL = "support@kaflabs.com";
 export const PRIVACY_EMAIL = "privacy@kaflabs.com";

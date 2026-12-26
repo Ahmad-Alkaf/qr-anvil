@@ -116,6 +116,28 @@ describe("tracked QR reservation lifecycle", () => {
     expect(result.qrData).toContain("/r/Exact123");
   });
 
+  it.each([
+    ["Table 1", "Table 1"],
+    ["", null],
+    [undefined, null],
+  ])("saves the name %j as %j", async (name, saved) => {
+    const now = new Date("2026-09-12T10:00:00.000Z");
+    mocks.transactionClient.trackedQRReservation.findFirst.mockResolvedValue({
+      id: "reservation-1",
+      shortCode: "Exact123",
+      userId: "user-1",
+      type: "URL",
+      destinationUrl: input.content,
+      expiresAt: new Date(now.getTime() + 60_000),
+      activatedAt: null,
+    });
+    mocks.transactionClient.qRCode.create.mockResolvedValue({ id: "qr-1" });
+    mocks.transactionClient.trackedQRReservation.update.mockResolvedValue({});
+
+    await activateTrackedQRCode("reservation-1", "user-1", { ...input, name }, now);
+    expect(mocks.transactionClient.qRCode.create.mock.calls[0][0].data.name).toBe(saved);
+  });
+
   it("tombstones an expired claim without creating a QR code", async () => {
     const now = new Date("2026-09-12T10:00:00.000Z");
     mocks.transactionClient.trackedQRReservation.findFirst.mockResolvedValue({

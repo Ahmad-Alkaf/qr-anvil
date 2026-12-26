@@ -8,6 +8,8 @@ import { QR_TYPE_SLUGS } from "@/lib/qr-type-content";
 const STATIC_PATHS = [
   "/",
   "/ar",
+  "/bulk-qr-code-generator",
+  "/ar/bulk-qr-code-generator",
   "/qr-types",
   "/guides",
   "/qr-code-scanner",
@@ -29,7 +31,7 @@ describe("sitemap", () => {
       ...GUIDE_SLUGS.map((slug) => `/guides/${slug}`),
     ];
 
-    expect(paths).toHaveLength(24);
+    expect(paths).toHaveLength(26);
     expect(new Set(paths).size).toBe(paths.length);
     expect(paths.sort()).toEqual(expectedPaths.sort());
   });
@@ -43,6 +45,10 @@ describe("sitemap", () => {
       }
       if (path === "/ar") {
         expect(new Date(lastModified as string | Date).toISOString()).toBe("2026-12-24T00:00:00.000Z");
+        continue;
+      }
+      if (path.endsWith("/bulk-qr-code-generator")) {
+        expect(new Date(lastModified as string | Date).toISOString()).toBe("2026-12-26T00:00:00.000Z");
         continue;
       }
       const guideDates: Record<string, string> = {
@@ -59,15 +65,20 @@ describe("sitemap", () => {
     }
   });
 
-  it("connects the English and the Arabic home page in both directions", () => {
-    const languages = {
-      ar: `${SITE_URL}/ar`,
-      en: SITE_URL,
-      "x-default": SITE_URL,
-    };
+  it("connects each page with an Arabic page in both directions", () => {
+    const pairs = [
+      { en: SITE_URL, ar: `${SITE_URL}/ar` },
+      {
+        en: `${SITE_URL}/bulk-qr-code-generator`,
+        ar: `${SITE_URL}/ar/bulk-qr-code-generator`,
+      },
+    ];
     const entries = sitemap().filter(({ alternates }) => alternates);
-    expect(entries.map(({ url }) => url)).toEqual([SITE_URL, `${SITE_URL}/ar`]);
-    for (const { alternates } of entries) expect(alternates).toEqual({ languages });
+    expect(entries.map(({ url }) => url)).toEqual(pairs.flatMap(({ en, ar }) => [en, ar]));
+    for (const { url, alternates } of entries) {
+      const { en, ar } = pairs.find((pair) => pair.en === url || pair.ar === url)!;
+      expect(alternates).toEqual({ languages: { ar, en, "x-default": en } });
+    }
   });
 
   it("does not list a page that robots.txt closes", () => {

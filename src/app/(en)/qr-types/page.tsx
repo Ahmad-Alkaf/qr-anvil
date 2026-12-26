@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { JsonLd } from "@/components/seo/json-ld";
+import { BULK_PATH } from "@/lib/bulk/paths";
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
 import { TRACKABLE_TYPES } from "@/lib/qr";
 import { QR_TYPE_PAGE_LIST } from "@/lib/qr-type-content";
@@ -155,6 +156,14 @@ export default function QRTypesIndexPage() {
               );
             })}
           </ul>
+
+          <p className="mt-10 text-center text-gray-600 dark:text-gray-400">
+            Do you need a code for each table, room, or product?{" "}
+            <Link href={BULK_PATH} className="font-medium text-primary hover:underline">
+              Make many QR codes from one list
+            </Link>
+            .
+          </p>
 
           {/* Comparison table */}
           <section aria-labelledby="compare-types-heading" className="mx-auto mt-20 max-w-4xl">

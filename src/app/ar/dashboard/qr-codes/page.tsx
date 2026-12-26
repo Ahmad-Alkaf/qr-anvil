@@ -15,6 +15,7 @@ import {
   summarizeCode,
 } from "@/lib/ar/format";
 import { AR_CODES_PATH, AR_GENERATOR_PATH, AR_SIGN_IN_PATH } from "@/lib/ar/paths";
+import { AR_BULK_PATH } from "@/lib/bulk/paths";
 import { getUserQRCodes } from "@/lib/qr-code-queries";
 import { getSignInHref } from "@/lib/sign-in";
 
@@ -51,9 +52,14 @@ export default async function ArabicCodesPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold text-white">باركوداتي</h1>
-        <Link href={AR_GENERATOR_PATH} className={primaryButtonClass}>
-          إنشاء باركود
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link href={AR_BULK_PATH} className={secondaryButtonClass}>
+            إنشاء من قائمة
+          </Link>
+          <Link href={AR_GENERATOR_PATH} className={primaryButtonClass}>
+            إنشاء باركود
+          </Link>
+        </div>
       </div>
       <ul className="mt-6 space-y-4">
         {codes.map((code) => {

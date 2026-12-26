@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ExternalLink, BarChart3, Zap, Eye } from "lucide-react";
 import { DeleteQRButton } from "@/components/dashboard/delete-button";
+import { BULK_PATH } from "@/lib/bulk/paths";
 import { getUserQRCodes } from "@/lib/qr-code-queries";
 import { getSignInHref } from "@/lib/sign-in";
 
@@ -14,16 +15,24 @@ export default async function QRCodesPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-heading text-2xl font-bold text-gray-900 dark:text-white">
           My QR Codes
         </h1>
-        <Link
-          href="/#generator"
-          className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-dark"
-        >
-          Create New
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href={BULK_PATH}
+            className="rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+          >
+            Create from a List
+          </Link>
+          <Link
+            href="/#generator"
+            className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-dark"
+          >
+            Create New
+          </Link>
+        </div>
       </div>
 
       {qrCodes.length === 0 ? (

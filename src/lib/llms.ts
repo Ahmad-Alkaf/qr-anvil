@@ -1,4 +1,11 @@
-import { KAFLABS_URL, SITE_NAME, SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
+import { AR_BULK_PATH, BULK_PATH } from "@/lib/bulk/paths";
+import {
+  KAFLABS_URL,
+  SITE_NAME,
+  SITE_URL,
+  SUPPORT_EMAIL,
+  TRACKED_CODES_PER_HOUR,
+} from "@/lib/constants";
 import { QR_TYPE_PAGE_LIST } from "@/lib/qr-type-content";
 import { FEATURE_LIST, SITE_SUMMARY, SITE_TAGLINE } from "@/lib/seo";
 
@@ -60,6 +67,7 @@ export function buildLlmsTxt(): string {
     "",
     `- [Home and QR code generator](${SITE_URL}/): create a QR code in the browser, choose Direct or Tracked mode, download PNG, SVG, or PDF.`,
     `- [Arabic generator](${SITE_URL}/ar): the QR code generator in Arabic for links, Wi-Fi, WhatsApp, and text. Direct QR codes need no account in PNG, SVG, or PDF.`,
+    `- [Bulk QR code generator](${SITE_URL}${BULK_PATH}): one named QR code for each row of a list or a CSV file, up to 500 rows, as a label sheet (PDF) and as PNG or SVG files in a ZIP. Direct QR codes need no account. Also [in Arabic](${SITE_URL}${AR_BULK_PATH}).`,
     `- [All QR code types](${SITE_URL}/qr-types): overview of the 8 supported types.`,
     ...QR_TYPE_PAGE_LIST.map(
       (p) => `- [${p.h1}](${SITE_URL}/qr-types/${p.slug}): ${p.definition}`
@@ -98,6 +106,8 @@ export function buildLlmsFullTxt(): string {
     "Account rules: URL QR codes and PNG downloads need no account. A free account is required for the other 7 types, SVG and PDF downloads, Tracked mode, and the analytics dashboard. QR Anvil saves the logo and design settings for signed-in users.",
     "",
     `The Arabic page (${SITE_URL}/ar) makes URL, Wi-Fi, WhatsApp, and text QR codes. There, Direct QR codes need no account, also as SVG and PDF.`,
+    "",
+    `The bulk page (${SITE_URL}${BULK_PATH}) makes one QR code for each row of a list with names and links or texts. The browser makes the label sheet (PDF) and the ZIP file. There, Direct QR codes need no account in any format. A signed-in user can make the links Tracked, up to ${TRACKED_CODES_PER_HOUR} new codes in one hour.`,
     "",
     heading(2, "Features"),
     "",
